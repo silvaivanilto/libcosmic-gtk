@@ -3474,23 +3474,32 @@ fn gtk3_headerbar_menu_buttons_without_image_button_class_take_accent_and_clear_
 }
 
 #[test]
-fn gnome_disks_sidebar_and_volume_toolbar_follow_libcosmic() {
+fn sidebar_tree_views_and_gnome_disks_volume_toolbar_follow_libcosmic() {
     let theme = decorations();
     let sheet = gtk3(None, Some(&theme));
-    assert!(
-        rule_with(&sheet, "#device-tree-treeview.view", "box-shadow: none;").is_some(),
-        "GNOME Disks sidebar drops table row dividers"
-    );
-    let selected = rule_with(
-        &sheet,
-        "#device-tree-treeview.view:selected",
-        &theme.active_icon.to_string(),
-    )
-    .expect("GNOME Disks sidebar selection uses active_icon");
-    assert!(
-        selected.contains(&theme.neutral_5.with_alpha(0.20).to_string()),
-        "GNOME Disks sidebar selection uses nav_active: {selected}"
-    );
+    let nav_active = theme.neutral_5.with_alpha(0.20).to_string();
+    let active_icon = theme.active_icon.to_string();
+    for selector in ["treeview.sidebar.view", ".sidebar treeview.view"] {
+        assert!(
+            rule_with(&sheet, selector, "box-shadow: none;").is_some(),
+            "{selector} drops table row dividers"
+        );
+        let selected = rule_with(&sheet, &format!("{selector}:selected"), &active_icon)
+            .unwrap_or_else(|| panic!("{selector}:selected uses active_icon"));
+        assert!(
+            selected.contains(&nav_active),
+            "{selector}:selected uses nav_active: {selected}"
+        );
+    }
+    let sheet4 = gtk4(None, Some(&theme), false);
+    for selector in [
+        "treeview.sidebar.view:selected",
+        ".sidebar treeview.view:selected",
+    ] {
+        let selected = rule_with(&sheet4, selector, &active_icon)
+            .unwrap_or_else(|| panic!("GTK 4 {selector} uses active_icon"));
+        assert!(selected.contains(&nav_active), "{selected}");
+    }
     assert!(
         rule_with(&sheet, "#devtab-grid-toolbar", "margin-top:").is_some(),
         "GNOME Disks volume toolbar keeps a gap beneath the partition grid"

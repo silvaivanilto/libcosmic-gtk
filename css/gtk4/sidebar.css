@@ -50,7 +50,8 @@ stacksidebar row:hover, placessidebar row:hover {
 }
 
 .navigation-sidebar > row:selected, .sidebar > row:selected, .sidebar-pane list:not(.boxed-list):not(.content) > row:selected,
-stacksidebar row:selected, placessidebar row:selected {
+stacksidebar row:selected, placessidebar row:selected,
+treeview.sidebar.view:selected, .sidebar treeview.view:selected {
   background-color: ${nav_active};
   color: ${active_icon};
   font-weight: 600;

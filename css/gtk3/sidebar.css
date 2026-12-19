@@ -64,3 +64,18 @@ stacksidebar row:selected:active {
   background-color: ${nav_pressed};
   color: ${active_icon};
 }
+
+/* Tree views used as navigation sidebars (such as GNOME Disks' device list):
+ * drop the table row dividers and highlight the selected item like libcosmic's
+ * nav_bar instead of a solid accent table selection. */
+treeview.sidebar.view, .sidebar treeview.view {
+  box-shadow: none;
+}
+
+treeview.sidebar.view:selected, treeview.sidebar.view:selected:focus,
+treeview.sidebar.view:selected:backdrop,
+.sidebar treeview.view:selected, .sidebar treeview.view:selected:focus,
+.sidebar treeview.view:selected:backdrop {
+  background-color: ${nav_active};
+  color: ${active_icon};
+}

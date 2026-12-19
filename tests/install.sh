@@ -3,10 +3,10 @@
 set -uo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$root"
+cd "$root" || exit 1
 
-name=cosmic-ui-gtk
-lib=libcosmic_ui_gtk.so
+name=libcosmic-gtk
+lib=liblibcosmic_gtk.so
 multiarch="$(dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null || gcc -print-multiarch 2>/dev/null || true)"
 if [ -n "$multiarch" ]; then
     gio_subdir="lib/$multiarch/gio/modules"
@@ -41,7 +41,7 @@ data="$prefix/share/$name"
 user_lib="$fake_home/.local/lib/$name/$lib"
 user_data="$fake_home/.local/share/$name"
 legacy="$fake_home/.local/lib/gio/modules/$lib"
-session="$fake_home/.config/environment.d/95-cosmic-ui-gtk.conf"
+session="$fake_home/.config/environment.d/95-libcosmic-gtk.conf"
 overrides="$fake_home/.local/share/flatpak/overrides/global"
 icons="$fake_home/.local/share/icons/Cosmic/scalable/actions"
 
@@ -174,8 +174,12 @@ GDK_WAYLAND_DISABLE=wp_viewporter,ext_background_effect_manager_v1
 EDITOR=vim
 OVERRIDE
 printf '<svg/>\n' > "$icons/my-own-symbolic.svg"
+# A link to a Papirus icon, as the retired Papirus aliases left them.
+ln -sfn "$share/icons/Papirus-Dark/index.theme" "$icons/battery-level-50-plugged-in-symbolic.svg"
 run uninstall
 absent "$icons/value-increase-symbolic.svg" 'the icon aliases are gone'
+[ -L "$icons/battery-level-50-plugged-in-symbolic.svg" ] \
+    && bad 'a link left by the retired Papirus aliases is gone' || ok 'a link left by the retired Papirus aliases is gone'
 absent "$fake_home/.local/share/icons/Cosmic/index.theme" 'the Papirus fallback is gone'
 absent "$fake_home/.local/share/icons/Pop" 'the Pop copy is gone'
 exists "$icons/my-own-symbolic.svg" 'an icon the user put there survived'

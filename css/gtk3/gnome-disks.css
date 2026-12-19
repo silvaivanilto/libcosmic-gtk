@@ -1,15 +1,16 @@
-/* GNOME Disks: the disk grid and storage bar. */
+/* GNOME Disks: the disk grid, storage bar, volume action bar and device
+ * sidebar. */
 
 .gnome-disk-utility-grid, .storage-bar .trough, .storage-bar .fill-block:only-child {
-  border-radius: ${r_s}px ${r_s}px 0px 0px;
+  border-radius: ${r_s}px;
 }
 
 .storage-bar .fill-block:first-child {
-  border-radius: ${r_s}px 0px 0px 0px;
+  border-radius: ${r_s}px 0px 0px ${r_s}px;
 }
 
 .storage-bar .fill-block:last-child {
-  border-radius: 0px ${r_s}px 0px 0px;
+  border-radius: 0px ${r_s}px ${r_s}px 0px;
 }
 
 .storage-bar .disk-bar {
@@ -19,4 +20,31 @@
 .gnome-disk-utility-grid:selected, .gnome-disk-utility-grid:selected:backdrop {
   background-image: none;
   background-color: ${nav_active};
+}
+
+/* GNOME Disks' own gdu.css zeroes every radius under #devtab-grid-toolbar with
+ * ID specificity and packs it flush against the partition grid. Keep a
+ * COSMIC gap and button radii instead. */
+#devtab-grid-toolbar {
+  margin-top: ${space_xxxs}px;
+}
+
+#devtab-grid-toolbar button,
+#devtab-grid-toolbar button:first-child,
+#devtab-grid-toolbar button:last-child {
+  border-radius: ${r_xl}px;
+  -gtk-outline-radius: ${r_xl}px;
+}
+
+/* The left pane lists drives in a GtkTreeView rather than a GtkListBox: treat
+ * it like a libcosmic navigation sidebar instead of a data table. */
+#device-tree-treeview.view {
+  box-shadow: none;
+}
+
+#device-tree-treeview.view:selected,
+#device-tree-treeview.view:selected:focus,
+#device-tree-treeview.view:selected:backdrop {
+  background-color: ${nav_active};
+  color: ${active_icon};
 }

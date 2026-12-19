@@ -1,10 +1,12 @@
+# Builds the checkout this file sits in (packaging/..), as the release
+# workflow does; it is not a standalone AUR recipe.
 # Maintainer: Ivanilton Santos <silvaivanilto@outlook.com>
-pkgname=cosmic-ui-gtk
-pkgver=0.1.0
+pkgname=libcosmic-gtk
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="GIO module that makes GTK3 and GTK4 windows follow the COSMIC desktop appearance settings"
 arch=('x86_64')
-url="https://github.com/silvaivanilto/cosmic-ui-gtk"
+url="https://github.com/silvaivanilto/libcosmic-gtk"
 license=('LGPL-3.0-or-later')
 depends=('glibc' 'wayland')
 makedepends=('cargo' 'rust')
@@ -16,8 +18,10 @@ build() {
 
 package() {
     cd "$startdir/.."
-    install -D -m 0644 target/release/libcosmic_ui_gtk.so \
-        "$pkgdir/usr/lib/gio/modules/libcosmic_ui_gtk.so"
+    install -D -m 0644 target/release/liblibcosmic_gtk.so \
+        "$pkgdir/usr/lib/gio/modules/liblibcosmic_gtk.so"
+    install -D -m 0644 packaging/95-libcosmic-gtk.conf \
+        "$pkgdir/usr/lib/environment.d/95-libcosmic-gtk.conf"
     install -D -m 0644 README.md \
         "$pkgdir/usr/share/doc/$pkgname/README.md"
     install -D -m 0644 LICENSE \

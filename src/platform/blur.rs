@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// Copyright (C) 2026 Marcelo
+// Copyright (C) 2026 Marcelo Gomes
+// Copyright (C) 2026 Ivanilton Santos
 
 //! Per-window and per-display Wayland blur attachment lifecycle.
 
@@ -15,7 +16,7 @@ use super::wayland::{self, BlurEffect, BlurManager};
 use crate::log;
 use crate::toolkit::{Toolkit, Wayland};
 
-const WINDOW_DATA_KEY: &CStr = c"cosmic-ui-gtk";
+const WINDOW_DATA_KEY: &CStr = c"libcosmic-gtk";
 const DISPLAY_CLOSED_SIGNAL: &CStr = c"closed";
 const BLUR_EXTENT: i32 = 32767;
 
@@ -48,6 +49,18 @@ extern "C" fn release_display_flag(data: *mut c_void, _closure: *mut c_void) {
     }));
 }
 
+/// What a window asks of the compositor.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wanted {
+    /// Frosted glass is off.
+    Nothing,
+    /// Frosted glass is on, but COSMIC turns this window solid (maximized or
+    /// fullscreen with `frosted_maximized_apps` off).
+    Solid,
+    /// Blur behind the window.
+    Blur,
+}
+
 pub(crate) struct BlurState {
     wayland: Option<Wayland>,
     searched_for_wayland: bool,
@@ -74,7 +87,7 @@ impl BlurState {
         library: &Library,
         gtk: &Gtk,
         toolkit: &Toolkit,
-        has_glass: bool,
+        wanted: Wanted,
         window: *mut c_void,
         surface: *mut c_void,
     ) -> bool {
@@ -93,8 +106,8 @@ impl BlurState {
             log!("surface does not come from the wayland backend");
             return false;
         }
-        if !has_glass {
-            Self::detach(gtk, surface);
+        if wanted == Wanted::Nothing {
+            Self::detach(gtk, window, surface);
             return false;
         }
         let display = toolkit.display_of(surface);
@@ -106,6 +119,12 @@ impl BlurState {
         }
         if self.display != display {
             log!("surface belongs to another display, leaving its blur alone");
+            return false;
+        }
+        // A window COSMIC turns solid still connects above, so that `frosts`
+        // answers for the display even when its first window maps maximized.
+        if wanted == Wanted::Solid {
+            Self::detach(gtk, window, surface);
             return false;
         }
         if toolkit.gtk_owns_blur() {
@@ -129,6 +148,15 @@ impl BlurState {
         (gtk.widget_queue_draw)(window);
         log!("blur attached to window {window:p}");
         true
+    }
+
+    /// Whether windows on `display` get the compositor's blur: the display
+    /// this state is bound to, with a compositor that blurs. Known once
+    /// `attach` has seen a window of the display with frosted glass on.
+    pub(crate) fn frosts(&self, display: *mut c_void) -> bool {
+        !display.is_null()
+            && self.display == display
+            && self.manager.as_ref().is_some_and(BlurManager::blurs)
     }
 
     unsafe fn connect(&mut self, gtk: &Gtk, display: *mut c_void) -> bool {
@@ -178,12 +206,13 @@ impl BlurState {
         }
     }
 
-    unsafe fn detach(gtk: &Gtk, surface: *mut c_void) {
+    unsafe fn detach(gtk: &Gtk, window: *mut c_void, surface: *mut c_void) {
         let stored = Self::stored_blur(gtk, surface);
         if let Some(record) = stored.as_mut() {
             if record.effect.take().is_some() {
                 record.wl_surface = ptr::null_mut();
-                log!("blur released, frosted glass is off");
+                (gtk.widget_queue_draw)(window);
+                log!("blur released from window {window:p}");
             }
         }
     }

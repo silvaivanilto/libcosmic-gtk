@@ -1,0 +1,11 @@
+/* Without frosted glass. GTK 3 paints a window's background only below its
+ * title bar, and the header bars here are see-through (libcosmic's
+ * client-side header shows the window behind it): the title bar paints the
+ * header bar's colour itself, COSMIC's `background.base` like the window, so
+ * it is not a hole onto the desktop. With glass, the hole shows the blurred
+ * desktop, as the window around it does. */
+
+window.csd:not(.popup) > .titlebar, dialog.csd > .titlebar,
+messagedialog.csd > .titlebar {
+  background-color: @headerbar_bg_color;
+}

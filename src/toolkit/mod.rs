@@ -1,10 +1,22 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// Copyright (C) 2026 Marcelo
+// Copyright (C) 2026 Marcelo Gomes
+// Copyright (C) 2026 Ivanilton Santos
 
 //! GTK 3 / GTK 4 abstraction, `show` emission hooks, and sidebar titlebar detection.
 
+mod chooser;
+mod early;
 mod gtk3;
 mod gtk4;
+mod titlebar;
+mod xsettings;
+
+pub(crate) use chooser::{
+    install as redirect_file_choosers, wanted as file_choosers_wanted, Generation,
+};
+pub(crate) use early::install_when_gtk_loads;
+pub(crate) use titlebar::{install as install_title_bars, wanted as title_bars_wanted};
+pub(crate) use xsettings::{install as follow_desktop_settings, wanted as desktop_settings_wanted};
 
 use std::ffi::{c_int, c_uint, c_void, CStr};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -88,9 +100,14 @@ extern "C" fn drop_popover_arrow(
     _data: *mut c_void,
 ) -> GBoolean {
     let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
-        run_show_hook(&POPOVER_ARROWS, parameter_count, parameters, |set_has_arrow, instance| {
-            set_has_arrow(instance, 0);
-        });
+        run_show_hook(
+            &POPOVER_ARROWS,
+            parameter_count,
+            parameters,
+            |set_has_arrow, instance| {
+                set_has_arrow(instance, 0);
+            },
+        );
     }));
     KEEP_EMISSION_HOOK
 }
@@ -111,14 +128,55 @@ extern "C" fn shrink_toolbar_icons(
     _data: *mut c_void,
 ) -> GBoolean {
     let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
-        run_show_hook(&TOOLBAR_ICONS, parameter_count, parameters, |set_icon_size, instance| {
-            set_icon_size(instance, SMALL_TOOLBAR);
-        });
+        run_show_hook(
+            &TOOLBAR_ICONS,
+            parameter_count,
+            parameters,
+            |set_icon_size, instance| {
+                set_icon_size(instance, SMALL_TOOLBAR);
+            },
+        );
     }));
     KEEP_EMISSION_HOOK
 }
 
-pub(crate) const SONAMES: [&CStr; 2] = [c"libgtk-4.so.1", c"libgtk-3.so.0"];
+/// A colour libadwaita and the GTK theme of newer GTK name, and our rules use.
+const THEME_WINDOW_COLOUR: &CStr = c"window_bg_color";
+
+/// `GDK_WINDOW_STATE_MAXIMIZED` and `GDK_WINDOW_STATE_FULLSCREEN` in GTK 3.
+const GDK3_STATE_MAXIMIZED: c_uint = 1 << 2;
+const GDK3_STATE_FULLSCREEN: c_uint = 1 << 4;
+
+/// GTK 3's `GdkEventWindowState` (`gdk/gdkevents.h`).
+#[repr(C)]
+pub(crate) struct Gtk3WindowStateEvent {
+    kind: c_int,
+    window: *mut c_void,
+    send_event: i8,
+    changed_mask: c_uint,
+    new_window_state: c_uint,
+}
+
+/// Whether a GTK 3 `window-state-event` changed maximized or fullscreen. An
+/// event that cannot be read counts, so the window is applied again.
+pub(crate) unsafe fn state_event_matters(event: *const Gtk3WindowStateEvent) -> bool {
+    event.as_ref().is_none_or(|event| {
+        event.changed_mask & (GDK3_STATE_MAXIMIZED | GDK3_STATE_FULLSCREEN) != 0
+    })
+}
+
+/// How a window state signal calls its handler: GTK 3's `window-state-event`
+/// expects a `gboolean` back (FALSE lets other handlers run), GTK 4's
+/// `notify::` signals return nothing.
+#[derive(Clone, Copy)]
+pub(crate) enum StateHandler {
+    EventReturningFalse,
+    Notify,
+}
+
+pub(crate) const GTK3_SONAME: &CStr = c"libgtk-3.so.0";
+pub(crate) const GDK3_SONAME: &CStr = c"libgdk-3.so.0";
+pub(crate) const SONAMES: [&CStr; 2] = [c"libgtk-4.so.1", GTK3_SONAME];
 
 pub(crate) enum Toolkit {
     Gtk3(gtk3::Symbols),
@@ -156,6 +214,35 @@ impl Toolkit {
         match self {
             Toolkit::Gtk3(s) => (s.window_get_window_type)(window) == TOPLEVEL_WINDOW,
             Toolkit::Gtk4(_) => true,
+        }
+    }
+
+    /// Maximized or fullscreen: the state in which COSMIC turns an
+    /// application solid when `frosted_maximized_apps` is off (§4.3).
+    pub(crate) unsafe fn is_maximized_or_fullscreen(&self, window: *mut c_void) -> bool {
+        match self {
+            Toolkit::Gtk3(s) => {
+                if (s.window_is_maximized)(window) != 0 {
+                    return true;
+                }
+                let surface = (s.widget_get_window)(window);
+                !surface.is_null() && (s.gdk_window_get_state)(surface) & GDK3_STATE_FULLSCREEN != 0
+            }
+            Toolkit::Gtk4(s) => {
+                (s.window_is_maximized)(window) != 0 || (s.window_is_fullscreen)(window) != 0
+            }
+        }
+    }
+
+    /// The signals a window emits when it is maximized, restored, or enters
+    /// or leaves fullscreen, with the handler shape each one calls.
+    pub(crate) fn window_state_signals(&self) -> &'static [(&'static CStr, StateHandler)] {
+        match self {
+            Toolkit::Gtk3(_) => &[(c"window-state-event", StateHandler::EventReturningFalse)],
+            Toolkit::Gtk4(_) => &[
+                (c"notify::maximized", StateHandler::Notify),
+                (c"notify::fullscreened", StateHandler::Notify),
+            ],
         }
     }
 
@@ -217,7 +304,8 @@ impl Toolkit {
     ) -> String {
         match self {
             Toolkit::Gtk3(_) => style::gtk3(glass, decorations),
-            Toolkit::Gtk4(s) => style::gtk4(glass, decorations, s.gtk_owns_blur),
+            Toolkit::Gtk4(s) if s.css_variables => style::gtk4(glass, decorations, s.gtk_owns_blur),
+            Toolkit::Gtk4(_) => style::gtk4_before_4_16(glass, decorations),
         }
     }
 
@@ -228,10 +316,30 @@ impl Toolkit {
         }
     }
 
-    pub(crate) fn fallback_palette(&self) -> &'static str {
+    /// The palette to put first when COSMIC has generated none. GTK 4 gets
+    /// one only when its theme does not name `window_bg_color` (GTK 4 up to
+    /// at least 4.16 without libadwaita): asked of `window` before our
+    /// stylesheet is added, so the answer is the theme's own.
+    pub(crate) unsafe fn fallback_palette(&self, window: *mut c_void) -> &'static str {
         match self {
             Toolkit::Gtk3(_) => style::GTK3_FALLBACK_PALETTE,
-            Toolkit::Gtk4(_) => "",
+            Toolkit::Gtk4(s) => {
+                let (Some(style_context), Some(lookup)) =
+                    (s.widget_get_style_context, s.style_context_lookup_color)
+                else {
+                    return "";
+                };
+                let context = style_context(window);
+                let mut colour = [0.0f32; 4];
+                let named = !context.is_null()
+                    && lookup(context, THEME_WINDOW_COLOUR.as_ptr(), &raw mut colour) != 0;
+                if named {
+                    ""
+                } else {
+                    log!("the GTK theme does not name window_bg_color, using our fallback palette");
+                    style::GTK4_FALLBACK_PALETTE
+                }
+            }
         }
     }
 

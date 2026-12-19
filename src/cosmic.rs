@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// Copyright (C) 2026 Marcelo
+// Copyright (C) 2026 Marcelo Gomes
+// Copyright (C) 2026 Ivanilton Santos
 
 //! COSMIC configuration reader (`cosmic-config` RON files and generated `gtk.css` palette).
 
@@ -134,11 +135,32 @@ pub struct Spacing {
 
 impl Spacing {
     /// `Density::Standard`, `Spacing::default()`.
-    pub const STANDARD: Self = Self { xxxs: 4, xxs: 8, xs: 12, s: 16, m: 24, l: 32 };
+    pub const STANDARD: Self = Self {
+        xxxs: 4,
+        xxs: 8,
+        xs: 12,
+        s: 16,
+        m: 24,
+        l: 32,
+    };
     /// `Density::Compact`.
-    pub const COMPACT: Self = Self { xxxs: 4, xxs: 4, xs: 8, s: 8, m: 16, l: 24 };
+    pub const COMPACT: Self = Self {
+        xxxs: 4,
+        xxs: 4,
+        xs: 8,
+        s: 8,
+        m: 16,
+        l: 24,
+    };
     /// `Density::Spacious`.
-    pub const SPACIOUS: Self = Self { xxxs: 8, xxs: 12, xs: 16, s: 24, m: 32, l: 48 };
+    pub const SPACIOUS: Self = Self {
+        xxxs: 8,
+        xxs: 12,
+        xs: 16,
+        s: 24,
+        m: 32,
+        l: 48,
+    };
 
     /// The theme's own `spacing` when it is written, step by step, over the
     /// scale of the toolkit's `interface_density`.
@@ -432,8 +454,7 @@ impl Appearance {
         let destructive_docs = [destructive_button.as_deref(), destructive_doc.as_deref()];
         let decorations = Decorations {
             is_dark,
-            is_high_contrast: read("is_high_contrast")
-                .is_some_and(|flag| flag.trim() == "true"),
+            is_high_contrast: read("is_high_contrast").is_some_and(|flag| flag.trim() == "true"),
             accent,
             accent_hover: color_in_any(&accent_docs, ron_keys::HOVER, fallback.accent_hover),
             accent_pressed: color_in_any(&accent_docs, ron_keys::PRESSED, fallback.accent_pressed),
@@ -455,7 +476,11 @@ impl Appearance {
             pressed: color_or(icon_button.as_deref(), ron_keys::PRESSED, fallback.pressed),
             button_base,
             button_hover: color_or(button.as_deref(), ron_keys::HOVER, fallback.button_hover),
-            button_pressed: color_or(button.as_deref(), ron_keys::PRESSED, fallback.button_pressed),
+            button_pressed: color_or(
+                button.as_deref(),
+                ron_keys::PRESSED,
+                fallback.button_pressed,
+            ),
             button_disabled: color_in(button.as_deref(), ron_keys::DISABLED)
                 .unwrap_or_else(|| button_base.with_alpha(button_base.opacity() * 0.5)),
             button_border: color_or(button.as_deref(), ron_keys::BORDER, fallback.button_border),
@@ -489,7 +514,11 @@ impl Appearance {
             ),
             bg_base: color_or(background.as_deref(), ron_keys::BASE, fallback.bg_base),
             bg_on: color_or(background.as_deref(), ron_keys::ON, fallback.bg_on),
-            bg_divider: color_or(background.as_deref(), ron_keys::DIVIDER, fallback.bg_divider),
+            bg_divider: color_or(
+                background.as_deref(),
+                ron_keys::DIVIDER,
+                fallback.bg_divider,
+            ),
             bg_component_base: color_or(bg_component, ron_keys::BASE, fallback.bg_component_base),
             bg_component_hover: color_or(
                 bg_component,
@@ -517,11 +546,7 @@ impl Appearance {
                 ron_keys::HOVER,
                 fallback.primary_component_hover,
             ),
-            small_widget: color_or(
-                background.as_deref(),
-                "small_widget",
-                fallback.small_widget,
-            ),
+            small_widget: color_or(background.as_deref(), "small_widget", fallback.small_widget),
             neutral_2: color_or(palette.as_deref(), "neutral_2", fallback.neutral_2),
             neutral_3: color_or(palette.as_deref(), "neutral_3", fallback.neutral_3),
             neutral_4: color_or(palette.as_deref(), "neutral_4", fallback.neutral_4),
@@ -1055,10 +1080,7 @@ mod tests {
 
     #[test]
     fn read_key_falls_back_from_user_v2_to_v1_and_system_roots() {
-        let base = std::env::temp_dir().join(format!(
-            "cosmic-ui-gtk-test-{}",
-            std::process::id()
-        ));
+        let base = std::env::temp_dir().join(format!("libcosmic-gtk-test-{}", std::process::id()));
         let user = base.join("user");
         let system = base.join("system");
         let _ = std::fs::remove_dir_all(&base);
@@ -1155,7 +1177,10 @@ mod tests {
             optional_colour(field(doc, "base").unwrap()),
             Some(Rgba::new(255, 0, 0, 255))
         );
-        assert_eq!(optional_colour(field(doc, "on").unwrap()), Some(Rgba::new(0, 255, 0, 255)));
+        assert_eq!(
+            optional_colour(field(doc, "on").unwrap()),
+            Some(Rgba::new(0, 255, 0, 255))
+        );
         let component = nested_block(doc, "component").unwrap();
         assert_eq!(
             optional_colour(field(component, "base").unwrap()),
@@ -1175,7 +1200,11 @@ mod tests {
                 continue;
             };
             let component = nested_block(&doc, "component").unwrap();
-            for (block, key) in [(doc.as_str(), "base"), (doc.as_str(), "on"), (component, "base")] {
+            for (block, key) in [
+                (doc.as_str(), "base"),
+                (doc.as_str(), "on"),
+                (component, "base"),
+            ] {
                 assert!(
                     optional_colour(field(block, key).unwrap()).is_some(),
                     "{mode} v1 {key}"

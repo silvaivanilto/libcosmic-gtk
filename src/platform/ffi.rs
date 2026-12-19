@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// Copyright (C) 2026 Marcelo
+// Copyright (C) 2026 Marcelo Gomes
+// Copyright (C) 2026 Ivanilton Santos
 
 //! Runtime symbol resolution (`dlopen(RTLD_NOLOAD)` / `dlsym`) and pinning.
 

@@ -27,12 +27,9 @@ filechooser .dialog-action-box, filechooser #pathbarbox {
 }
 
 .inline-toolbar, .inline-toolbar:backdrop {
-  border-radius: 0px 0px ${r_s}px ${r_s}px;
-}
-
-.inline-toolbar separator {
   background-color: transparent;
-  border: none;
+  background-image: none;
+  border-radius: 0px 0px ${r_s}px ${r_s}px;
 }
 
 /* libcosmic lays a window out as floating containers on the window surface:

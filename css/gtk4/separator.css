@@ -4,6 +4,11 @@ separator:not(.spacer), paned > separator {
   background-color: ${bg_divider};
 }
 
+.inline-toolbar separator, .inline-toolbar separator:not(.spacer) {
+  background-color: transparent;
+  border: none;
+}
+
 /* libadwaita outlines a pane handle with inset lines in `currentColor`; the
  * handle's only line is ours. */
 paned > separator {

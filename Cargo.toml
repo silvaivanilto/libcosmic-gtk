@@ -1,13 +1,16 @@
 [package]
-name = "cosmic-ui-gtk"
+name = "libcosmic-gtk"
 version = "0.2.0"
 edition = "2021"
 rust-version = "1.82"
 description = "GIO module that makes GTK3 and GTK4 windows follow the COSMIC desktop appearance settings"
 license = "LGPL-3.0-or-later"
+authors = ["Marcelo Gomes", "Ivanilton Santos"]
+repository = "https://github.com/silvaivanilto/libcosmic-gtk"
+readme = "README.md"
 
 [lib]
-name = "cosmic_ui_gtk"
+name = "libcosmic_gtk"
 crate-type = ["cdylib", "rlib"]
 
 [profile.release]

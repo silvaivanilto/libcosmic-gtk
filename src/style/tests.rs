@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// Copyright (C) 2026 Marcelo
+// Copyright (C) 2026 Marcelo Gomes
+// Copyright (C) 2026 Ivanilton Santos
 
-use super::values::{
-    control_height, field_content, ADWAITA_CONTROL_OUTER, FIELD_BORDER, HAIRLINE,
-};
+use super::values::{control_height, field_content, ADWAITA_CONTROL_OUTER, FIELD_BORDER, HAIRLINE};
 use super::*;
 use crate::cosmic::{Rgba, Spacing};
 
@@ -45,7 +44,11 @@ const GTK4_TABS: &[Tab] = &[
     tab("headerbar stackswitcher > button", ":checked", true),
     tab("viewswitcher button", ":checked", true),
     tab("headerbar viewswitcher button", ":checked", true),
-    tab("inline-view-switcher > toggle-group > toggle", ":checked", false),
+    tab(
+        "inline-view-switcher > toggle-group > toggle",
+        ":checked",
+        false,
+    ),
     tab("toggle-group.flat > toggle", ":checked", false),
     tab("tabbar tab", ":selected", false),
 ];
@@ -144,7 +147,10 @@ fn gtk3_fields_never_outgrow_adwaitas_height() {
         let sheet = gtk3(None, Some(&theme));
         let content = field_content(&theme, false);
         assert!(content + 2 * FIELD_BORDER <= ADWAITA_CONTROL_OUTER);
-        assert_eq!(content + 2 * FIELD_BORDER, spacing.l.min(ADWAITA_CONTROL_OUTER));
+        assert_eq!(
+            content + 2 * FIELD_BORDER,
+            spacing.l.min(ADWAITA_CONTROL_OUTER)
+        );
         assert!(sheet.contains(&format!(
             "entry, spinbutton:not(.vertical) {{\n  min-height: {content}px;"
         )));
@@ -197,7 +203,10 @@ fn menus_have_no_padding_around_their_items() {
             })
             .expect("a rule for the menu frame");
         // GTK 3 keeps 1px of padding for the border line its items would cover.
-        assert!(menu.contains("padding: 0;") || menu.contains("padding: 1px;"), "{menu}");
+        assert!(
+            menu.contains("padding: 0;") || menu.contains("padding: 1px;"),
+            "{menu}"
+        );
     }
 }
 
@@ -211,13 +220,22 @@ fn gtk3_menus_keep_their_border_clear_of_items_and_run_items_edge_to_edge() {
         .expect("the menu frame");
     assert!(menu.contains("padding: 1px;"), "{menu}");
     assert!(menu.contains("border: none;"), "{menu}");
-    assert!(menu.contains(&format!("box-shadow: inset 0 0 0 1px {};", theme.bg_component_divider)), "{menu}");
+    assert!(
+        menu.contains(&format!(
+            "box-shadow: inset 0 0 0 1px {};",
+            theme.bg_component_divider
+        )),
+        "{menu}"
+    );
     assert!(sheet.contains("popover.background.menu > stack > box {\n  margin: -10px;"));
     let mark = sheet
         .split('}')
         .find(|rule| rule.contains("popover modelbutton check, popover modelbutton radio {"))
         .expect("the menu mark");
-    assert!(mark.contains("background-image: none;"), "the theme's filled check is cleared: {mark}");
+    assert!(
+        mark.contains("background-image: none;"),
+        "the theme's filled check is cleared: {mark}"
+    );
 }
 
 #[test]
@@ -261,6 +279,40 @@ fn gtk4_exports_libadwaita_root_custom_properties() {
     assert!(sheet.contains(&format!("--accent-color: {};", theme.active_icon)));
     assert!(sheet.contains(&format!("--shade-color: {};", theme.shade)));
     assert!(sheet.contains("--active-toggle-bg-color:"));
+}
+
+/// GTK older than 4.16 rejects `:root` and custom properties and prints a
+/// parser warning in every application: it gets the stylesheet without them,
+/// and without the blur GTK only drives from 4.23.3 on.
+#[test]
+fn gtk4_before_4_16_gets_no_root_variables_or_backdrop_filter() {
+    let theme = decorations();
+    for glass in [None, Some(glass())] {
+        let sheet = gtk4_before_4_16(glass.as_ref(), Some(&theme));
+        assert!(!sheet.contains(":root"));
+        assert!(!sheet.contains("--accent-color"));
+        assert!(!sheet.contains("backdrop-filter"));
+        assert!(gtk4(glass.as_ref(), Some(&theme), false).contains(":root"));
+    }
+    // libadwaita 1.5 reads the same colours by their @define-color names.
+    let mut hc = decorations();
+    hc.is_high_contrast = true;
+    for (theme, sidebar_border) in [
+        (decorations(), "transparent".to_string()),
+        (hc, hc.primary_divider.to_string()),
+    ] {
+        let old = gtk4_before_4_16(None, Some(&theme));
+        let new = gtk4(None, Some(&theme), false);
+        assert!(old.contains("@define-color headerbar_border_color transparent;"));
+        assert!(new.contains("--headerbar-border-color: transparent;"));
+        for name in ["sidebar_border_color", "secondary_sidebar_border_color"] {
+            assert!(old.contains(&format!("@define-color {name} {sidebar_border};")));
+        }
+        assert!(new.contains(&format!("--sidebar-border-color: {sidebar_border};")));
+        assert!(!new.contains("@define-color sidebar_border_color"));
+    }
+    assert!(!GTK4_FALLBACK_PALETTE.contains(":root"));
+    assert!(GTK4_FALLBACK_PALETTE.contains("@define-color window_bg_color @theme_bg_color;"));
 }
 
 #[test]
@@ -418,9 +470,16 @@ fn an_icon_button_in_the_title_bar_takes_the_accent() {
 #[test]
 fn backdrop_window_controls_dim_only_their_icon_like_libcosmic() {
     for sheet in [gtk3(None, None), gtk4(None, None, false)] {
-        assert!(sheet.contains("color: alpha(mix(@card_fg_color, @headerbar_bg_color, 0.5), 0.75);"));
-        assert!(sheet.contains("color: alpha(mix(@card_fg_color, @headerbar_bg_color, 0.5), 0.80);"));
-        assert!(!sheet.contains("opacity: 0.75;"), "opacity would fade the hover fill too");
+        assert!(
+            sheet.contains("color: alpha(mix(@card_fg_color, @headerbar_bg_color, 0.5), 0.75);")
+        );
+        assert!(
+            sheet.contains("color: alpha(mix(@card_fg_color, @headerbar_bg_color, 0.5), 0.80);")
+        );
+        assert!(
+            !sheet.contains("opacity: 0.75;"),
+            "opacity would fade the hover fill too"
+        );
     }
 }
 
@@ -454,8 +513,10 @@ fn cosmic_widgets_emit_window_border_focus_ring_and_controls() {
         "a GTK 4 outline grows its radius with its offset: the ring sits on the edge"
     );
     let switch = rule_with(&gtk4_sheet, "switch", "padding: 2px;").expect("the switch");
-    assert!(switch.contains("min-width: 44px;") && switch.contains("min-height: 20px;"),
-        "48x24 outside once the 2px padding is added");
+    assert!(
+        switch.contains("min-width: 44px;") && switch.contains("min-height: 20px;"),
+        "48x24 outside once the 2px padding is added"
+    );
     assert!(gtk4_sheet.contains("background-size: 100% 4px;"));
     assert!(gtk4_sheet.contains("border-radius: 32px;"));
 
@@ -481,7 +542,10 @@ fn high_contrast_adds_borders_and_uses_accent_text_on_sliders() {
 fn palette_overrides_fix_accent_color_and_headerbar_border() {
     let theme = decorations();
     let overrides = palette_overrides(&theme);
-    assert!(overrides.contains(&format!("@define-color accent_color {};", theme.active_icon)));
+    assert!(overrides.contains(&format!(
+        "@define-color accent_color {};",
+        theme.active_icon
+    )));
     assert!(overrides.contains(&format!(
         "@define-color headerbar_border_color {};",
         theme.bg_divider
@@ -546,7 +610,9 @@ fn the_title_bar_above_a_sidebar_follows_it_only_under_glass() {
 fn gtk4_leaves_the_title_bar_to_the_pane_it_sits_in() {
     let sheet = gtk4(Some(&glass()), Some(&decorations()), false);
     assert!(!sheet.contains(SIDEBAR_TITLEBAR));
-    assert!(sheet.contains(".sidebar-pane list:not(.boxed-list):not(.content), .sidebar-pane listview.view"));
+    assert!(sheet.contains(
+        ".sidebar-pane list:not(.boxed-list):not(.content), .sidebar-pane listview.view"
+    ));
 }
 
 #[test]
@@ -701,7 +767,8 @@ fn every_line_is_one_of_the_widths_libcosmic_draws() {
             let Some((property, value)) = declaration.split_once(':') else {
                 continue;
             };
-            let is_line = (property.starts_with("border") && !property.contains("radius")
+            let is_line = (property.starts_with("border")
+                && !property.contains("radius")
                 && property != "border-spacing")
                 || property.starts_with("outline-")
                 || (property == "box-shadow" && value.contains("inset"));
@@ -875,7 +942,10 @@ fn spin_buttons_look_the_same_in_every_orientation_and_toolkit() {
     let hover = format!("background-color: {};", theme.hover);
     let pressed = format!("background-color: {};", theme.pressed);
     // `AdwSpinRow` exists only in libadwaita (GTK 4); libhandy has no spin row.
-    for (sheet, rows) in [(gtk3(None, Some(&theme)), false), (gtk4(None, Some(&theme), false), true)] {
+    for (sheet, rows) in [
+        (gtk3(None, Some(&theme)), false),
+        (gtk4(None, Some(&theme), false), true),
+    ] {
         assert_eq!(sheet.contains("row.spin spinbutton"), rows);
         for button in [
             "spinbutton > button.up",
@@ -899,11 +969,18 @@ fn spin_buttons_look_the_same_in_every_orientation_and_toolkit() {
             "spinbutton:not(.vertical) > button.image-button",
             "spinbutton.vertical > button.image-button",
         ] {
-            assert!(!sheet.contains(leftover), "{leftover} still shapes one orientation");
+            assert!(
+                !sheet.contains(leftover),
+                "{leftover} still shapes one orientation"
+            );
         }
     }
     let gtk4_sheet = gtk4(None, Some(&theme), false);
-    let row = rule_with(&gtk4_sheet, "row.spin spinbutton:focus-within", "outline: none;");
+    let row = rule_with(
+        &gtk4_sheet,
+        "row.spin spinbutton:focus-within",
+        "outline: none;",
+    );
     assert!(row.is_some_and(|rule| rule.contains("border-color: transparent;")));
 }
 
@@ -914,7 +991,12 @@ fn every_button_family_has_five_states_from_its_cosmic_component() {
     let text = |colour: Rgba| format!("color: {colour};");
     let half = |colour: Rgba| colour.with_alpha(colour.opacity() * 0.5);
     for (sheet, standard, suggested, destructive) in [
-        (gtk3(None, Some(&theme)), "button", "button.suggested-action", "button.destructive-action"),
+        (
+            gtk3(None, Some(&theme)),
+            "button",
+            "button.suggested-action",
+            "button.destructive-action",
+        ),
         (
             gtk4(None, Some(&theme), false),
             "button",
@@ -930,22 +1012,40 @@ fn every_button_family_has_five_states_from_its_cosmic_component() {
             (format!("{standard}:checked:hover"), bg(theme.button_hover)),
             (format!("{standard}:active"), bg(theme.button_pressed)),
             (format!("{standard}:disabled"), bg(theme.button_disabled)),
-            (format!("{standard}:disabled"), text(theme.button_on_disabled)),
+            (
+                format!("{standard}:disabled"),
+                text(theme.button_on_disabled),
+            ),
             (suggested.to_string(), bg(theme.accent)),
             (format!("{suggested}:hover"), bg(theme.accent_hover)),
             (format!("{suggested}:active"), bg(theme.accent_pressed)),
             (format!("{suggested}:disabled"), bg(half(theme.accent))),
-            (format!("{suggested}:disabled"), text(theme.accent_on_disabled)),
+            (
+                format!("{suggested}:disabled"),
+                text(theme.accent_on_disabled),
+            ),
             (destructive.to_string(), bg(theme.destructive)),
             (format!("{destructive}:hover"), bg(theme.destructive_hover)),
-            (format!("{destructive}:active"), bg(theme.destructive_pressed)),
-            (format!("{destructive}:disabled"), text(theme.destructive_on_disabled)),
+            (
+                format!("{destructive}:active"),
+                bg(theme.destructive_pressed),
+            ),
+            (
+                format!("{destructive}:disabled"),
+                text(theme.destructive_on_disabled),
+            ),
             ("button.flat:hover".into(), bg(theme.hover)),
             ("button.flat:active".into(), bg(theme.pressed)),
             ("button.flat:checked".into(), bg(theme.icon_selected)),
             ("button.flat:checked".into(), text(theme.active_icon)),
-            ("button.flat:disabled".into(), text(theme.bg_on.with_alpha(0.5))),
-            ("button.link:hover".into(), "background-color: transparent;".into()),
+            (
+                "button.flat:disabled".into(),
+                text(theme.bg_on.with_alpha(0.5)),
+            ),
+            (
+                "button.link:hover".into(),
+                "background-color: transparent;".into(),
+            ),
         ] {
             assert!(
                 rule_with(&sheet, &selector, &declaration).is_some(),
@@ -962,7 +1062,10 @@ fn gtk4_disabled_buttons_are_not_faded_twice() {
     // `button:disabled` reaches every disabled button, flat ones included:
     // this provider outranks the theme whatever the specificity.
     for selector in ["button:disabled", "menubutton:disabled"] {
-        assert!(rule_with(&gtk4_sheet, selector, "filter: none;").is_some(), "{selector}");
+        assert!(
+            rule_with(&gtk4_sheet, selector, "filter: none;").is_some(),
+            "{selector}"
+        );
     }
     assert!(!gtk3(None, Some(&theme)).contains("filter:"));
 }
@@ -970,7 +1073,11 @@ fn gtk4_disabled_buttons_are_not_faded_twice() {
 #[test]
 fn button_colours_are_never_mixed_by_this_library() {
     let theme = decorations();
-    let mixed = theme.neutral_10.with_alpha(0.10).over(theme.accent).to_string();
+    let mixed = theme
+        .neutral_10
+        .with_alpha(0.10)
+        .over(theme.accent)
+        .to_string();
     for sheet in [gtk3(None, Some(&theme)), gtk4(None, Some(&theme), false)] {
         for rule in sheet.split('}').filter(|rule| rule.contains(&mixed)) {
             let selector = rule.split('{').next().unwrap_or_default().trim();
@@ -993,9 +1100,18 @@ fn combo_buttons_are_libcosmic_dropdowns_in_both_toolkits() {
             (colours(""), "background-color: transparent;".to_string()),
             (colours(""), format!("color: {};", theme.bg_on)),
             (colours(""), "border-color: transparent;".to_string()),
-            (colours(":hover"), format!("background-color: {};", theme.bg_base)),
-            (colours(":checked"), "background-color: transparent;".to_string()),
-            (colours(":disabled"), format!("color: {};", theme.bg_on.with_alpha(0.5))),
+            (
+                colours(":hover"),
+                format!("background-color: {};", theme.bg_base),
+            ),
+            (
+                colours(":checked"),
+                "background-color: transparent;".to_string(),
+            ),
+            (
+                colours(":disabled"),
+                format!("color: {};", theme.bg_on.with_alpha(0.5)),
+            ),
             (
                 "combobox > box > button.combo:only-child".to_string(),
                 format!("border-radius: {}px;", theme.radii.m),
@@ -1009,44 +1125,41 @@ fn combo_buttons_are_libcosmic_dropdowns_in_both_toolkits() {
         assert!(sheet.contains("box#combobox > button.combo:only-child"));
     }
     let gtk4_sheet = gtk4(None, Some(&theme), false);
-    assert!(
-        rule_with(
-            &gtk4_sheet,
-            "dropdown > button.toggle:not(.suggested-action):not(.destructive-action):hover",
-            &format!("background-color: {};", theme.bg_base),
-        )
-        .is_some()
-    );
+    assert!(rule_with(
+        &gtk4_sheet,
+        "dropdown > button.toggle:not(.suggested-action):not(.destructive-action):hover",
+        &format!("background-color: {};", theme.bg_base),
+    )
+    .is_some());
     let selected = rule_with(
         &gtk4_sheet,
         "dropdown > popover listview > row:selected",
         &format!("color: {};", theme.active_icon),
     )
     .expect("selected dropdown row");
-    assert!(selected.contains("font-weight: 600;"), "libcosmic draws it semibold");
+    assert!(
+        selected.contains("font-weight: 600;"),
+        "libcosmic draws it semibold"
+    );
 }
 
 #[test]
 fn combo_with_an_entry_keeps_the_field_look() {
     let theme = decorations();
     let gtk3_sheet = gtk3(None, Some(&theme));
-    assert!(
-        rule_with(
-            &gtk3_sheet,
-            "combobox button.combo",
-            &format!("background-color: {};", theme.small_widget)
-        )
-        .is_some()
-    );
+    assert!(rule_with(
+        &gtk3_sheet,
+        "combobox button.combo",
+        &format!("background-color: {};", theme.small_widget)
+    )
+    .is_some());
     let gtk4_sheet = gtk4(None, Some(&theme), false);
-    assert!(
-        rule_with(
-            &gtk4_sheet,
-            "combobox > box.linked > entry + button.combo",
-            &format!("background-color: {};", theme.small_widget)
-        )
-        .is_some()
-    );
+    assert!(rule_with(
+        &gtk4_sheet,
+        "combobox > box.linked > entry + button.combo",
+        &format!("background-color: {};", theme.small_widget)
+    )
+    .is_some());
     for sheet in [gtk3_sheet, gtk4_sheet] {
         for rule in sheet.split('}') {
             let selectors = rule.split_once('{').map_or("", |(selectors, _)| selectors);
@@ -1064,7 +1177,10 @@ fn combo_with_an_entry_keeps_the_field_look() {
 fn high_contrast_outlines_the_dropdown_with_a_hairline() {
     let mut theme = decorations();
     theme.is_high_contrast = true;
-    let outline = format!("box-shadow: inset 0 0 0 {HAIRLINE}px {};", theme.bg_component_border);
+    let outline = format!(
+        "box-shadow: inset 0 0 0 {HAIRLINE}px {};",
+        theme.bg_component_border
+    );
     for sheet in [gtk3(None, Some(&theme)), gtk4(None, Some(&theme), false)] {
         assert!(
             rule_with(
@@ -1081,55 +1197,115 @@ fn high_contrast_outlines_the_dropdown_with_a_hairline() {
 fn text_fields_follow_libcosmic_text_input_in_both_toolkits() {
     let theme = decorations();
     let divider = format!("border-color: {};", theme.bg_component_divider);
-    let border = format!("border: {FIELD_BORDER}px solid {};", theme.bg_component_divider);
+    let border = format!(
+        "border: {FIELD_BORDER}px solid {};",
+        theme.bg_component_divider
+    );
     let gtk3_sheet = gtk3(None, Some(&theme));
     let gtk4_sheet = gtk4(None, Some(&theme), false);
     for sheet in [&gtk3_sheet, &gtk4_sheet] {
         assert!(rule_with(sheet, "entry", &border).is_some());
-        assert!(rule_with(sheet, "entry", &format!("border-radius: {}px;", theme.radii.s)).is_some());
-        assert!(rule_with(sheet, "entry:hover", &format!("border-color: {};", theme.accent)).is_some());
-        assert!(rule_with(sheet, "entry:disabled", &divider).is_some(), "disabled is drawn as at rest");
+        assert!(rule_with(
+            sheet,
+            "entry",
+            &format!("border-radius: {}px;", theme.radii.s)
+        )
+        .is_some());
+        assert!(rule_with(
+            sheet,
+            "entry:hover",
+            &format!("border-color: {};", theme.accent)
+        )
+        .is_some());
+        assert!(
+            rule_with(sheet, "entry:disabled", &divider).is_some(),
+            "disabled is drawn as at rest"
+        );
         assert!(
             rule_with(
                 sheet,
                 "entry:disabled",
-                &format!("color: {};", theme.bg_on.with_alpha(0.5).over(theme.bg_component_base.with_alpha(1.0)))
+                &format!(
+                    "color: {};",
+                    theme
+                        .bg_on
+                        .with_alpha(0.5)
+                        .over(theme.bg_component_base.with_alpha(1.0))
+                )
             )
             .is_some(),
             "text blended with component.base at 0.5, opaque"
         );
-        assert!(rule_with(sheet, "entry.search", &format!("border-radius: {}px;", theme.radii.xl)).is_some());
-        assert!(!sheet.contains(&format!("border-color: {};\n  background-image: none;\n}}", theme.bg_divider)));
+        assert!(rule_with(
+            sheet,
+            "entry.search",
+            &format!("border-radius: {}px;", theme.radii.xl)
+        )
+        .is_some());
+        assert!(!sheet.contains(&format!(
+            "border-color: {};\n  background-image: none;\n}}",
+            theme.bg_divider
+        )));
     }
     assert!(rule_with(&gtk4_sheet, "entry:disabled", "filter: none;").is_some());
     // §20.1: a GTK 4 outline grows its radius with its offset, so the ring is
     // the field's own border, with the theme's radius.
-    let focused = rule_with(&gtk4_sheet, "entry:focus-within", &format!("border-color: {};", theme.accent))
-        .expect("focused field");
+    let focused = rule_with(
+        &gtk4_sheet,
+        "entry:focus-within",
+        &format!("border-color: {};", theme.accent),
+    )
+    .expect("focused field");
     assert!(focused.contains("outline: none;"), "{focused}");
     assert!(!gtk4_sheet.contains(&format!("outline-offset: {FOCUS_GAP}px;")));
-    assert!(rule_with(&gtk4_sheet, "entry.error", &format!("border-color: {};", theme.destructive)).is_some());
-    assert!(rule_with(&gtk3_sheet, "entry:focus", &format!("border-color: {};", theme.accent)).is_some());
-    assert!(rule_with(&gtk3_sheet, "entry.error", &format!("border-color: {};", theme.destructive)).is_some());
+    assert!(rule_with(
+        &gtk4_sheet,
+        "entry.error",
+        &format!("border-color: {};", theme.destructive)
+    )
+    .is_some());
+    assert!(rule_with(
+        &gtk3_sheet,
+        "entry:focus",
+        &format!("border-color: {};", theme.accent)
+    )
+    .is_some());
+    assert!(rule_with(
+        &gtk3_sheet,
+        "entry.error",
+        &format!("border-color: {};", theme.destructive)
+    )
+    .is_some());
     let underline = format!("border-bottom: {FIELD_BORDER}px solid {};", theme.accent);
     assert!(rule_with(&gtk3_sheet, "entry progress", &underline).is_some());
-    assert!(rule_with(&gtk4_sheet, "entry > progress > trough > progress", &underline).is_some());
+    assert!(rule_with(
+        &gtk4_sheet,
+        "entry > progress > trough > progress",
+        &underline
+    )
+    .is_some());
 }
 
 #[test]
 fn a_disabled_combo_with_an_entry_keeps_one_border_colour() {
     let theme = decorations();
     let divider = format!("border-color: {};", theme.bg_component_divider);
-    let border = format!("border: {FIELD_BORDER}px solid {};", theme.bg_component_divider);
-    assert!(rule_with(&gtk3(None, Some(&theme)), "combobox button.combo:disabled", &divider).is_some());
-    assert!(
-        rule_with(
-            &gtk4(None, Some(&theme), false),
-            "combobox > box.linked > entry + button.combo:disabled",
-            &border
-        )
-        .is_some()
+    let border = format!(
+        "border: {FIELD_BORDER}px solid {};",
+        theme.bg_component_divider
     );
+    assert!(rule_with(
+        &gtk3(None, Some(&theme)),
+        "combobox button.combo:disabled",
+        &divider
+    )
+    .is_some());
+    assert!(rule_with(
+        &gtk4(None, Some(&theme), false),
+        "combobox > box.linked > entry + button.combo:disabled",
+        &border
+    )
+    .is_some());
 }
 
 #[test]
@@ -1139,26 +1315,51 @@ fn checks_and_radios_follow_libcosmic_in_both_toolkits() {
     let lift = |under: Rgba| theme.neutral_0.with_alpha(0.1).over(under);
     let bg = |colour: Rgba| format!("background-color: {colour};");
     for (sheet, check, radio) in [
-        (gtk3(None, Some(&theme)), "checkbutton check", "radiobutton radio"),
+        (
+            gtk3(None, Some(&theme)),
+            "checkbutton check",
+            "radiobutton radio",
+        ),
         (gtk4(None, Some(&theme), false), "check", "radio"),
     ] {
         for (selector, declaration) in [
             (check.to_string(), bg(theme.small_widget)),
-            (check.to_string(), format!("border: {HAIRLINE}px solid {};", theme.neutral_8)),
-            (check.to_string(), format!("border-radius: {}px;", theme.radii.xs)),
+            (
+                check.to_string(),
+                format!("border: {HAIRLINE}px solid {};", theme.neutral_8),
+            ),
+            (
+                check.to_string(),
+                format!("border-radius: {}px;", theme.radii.xs),
+            ),
             (radio.to_string(), "border-radius: 9999px;".to_string()),
             (format!("{check}:hover"), bg(lift(theme.small_widget))),
             (format!("{radio}:hover"), bg(lift(theme.small_widget))),
             (format!("{check}:checked"), bg(theme.accent)),
-            (format!("{check}:checked"), format!("color: {};", theme.accent_state_on)),
+            (
+                format!("{check}:checked"),
+                format!("color: {};", theme.accent_state_on),
+            ),
             (format!("{check}:indeterminate"), bg(theme.accent)),
-            (format!("{radio}:checked"), format!("color: {};", theme.accent_state_on)),
-            (format!("{check}:checked:hover"), bg(theme.accent_state_hover)),
+            (
+                format!("{radio}:checked"),
+                format!("color: {};", theme.accent_state_on),
+            ),
+            (
+                format!("{check}:checked:hover"),
+                bg(theme.accent_state_hover),
+            ),
             (format!("{radio}:checked:hover"), bg(lift(theme.accent))),
             (format!("{check}:disabled"), bg(half(theme.small_widget))),
-            (format!("{radio}:disabled"), format!("border-color: {};", half(theme.neutral_8))),
+            (
+                format!("{radio}:disabled"),
+                format!("border-color: {};", half(theme.neutral_8)),
+            ),
             (format!("{check}:checked:disabled"), bg(half(theme.accent))),
-            (format!("{check}:checked:disabled"), format!("color: {};", theme.accent_state_on)),
+            (
+                format!("{check}:checked:disabled"),
+                format!("color: {};", theme.accent_state_on),
+            ),
         ] {
             assert!(
                 rule_with(&sheet, &selector, &declaration).is_some(),
@@ -1167,16 +1368,31 @@ fn checks_and_radios_follow_libcosmic_in_both_toolkits() {
         }
     }
     let gtk3_sheet = gtk3(None, Some(&theme));
-    assert!(rule_with(&gtk3_sheet, "treeview.view check:checked", &bg(theme.accent)).is_some());
+    assert!(rule_with(
+        &gtk3_sheet,
+        "treeview.view check:checked",
+        &bg(theme.accent)
+    )
+    .is_some());
     assert_eq!(TOGGLE_MARK + 2 * TOGGLE_PADDING + 2 * HAIRLINE, 16);
-    for (sheet, check) in [(&gtk3_sheet, "checkbutton check"), (&gtk4(None, Some(&theme), false), "check")] {
+    for (sheet, check) in [
+        (&gtk3_sheet, "checkbutton check"),
+        (&gtk4(None, Some(&theme), false), "check"),
+    ] {
         assert!(rule_with(sheet, check, &format!("min-width: {TOGGLE_MARK}px;")).is_some());
         assert!(rule_with(sheet, check, &format!("padding: {TOGGLE_PADDING}px;")).is_some());
     }
-    assert!(!gtk3_sheet.lines().any(|line| line.starts_with("check:hover")));
+    assert!(!gtk3_sheet
+        .lines()
+        .any(|line| line.starts_with("check:hover")));
     let gtk4_sheet = gtk4(None, Some(&theme), false);
     assert!(rule_with(&gtk4_sheet, "radio:disabled", "filter: none;").is_some());
-    assert!(rule_with(&gtk4_sheet, "popover.menu check:checked:hover", "background: none;").is_some());
+    assert!(rule_with(
+        &gtk4_sheet,
+        "popover.menu check:checked:hover",
+        "background: none;"
+    )
+    .is_some());
 }
 
 #[test]
@@ -1184,13 +1400,28 @@ fn controls_take_their_size_from_the_cosmic_spacing_scale() {
     for spacing in [Spacing::COMPACT, Spacing::STANDARD, Spacing::SPACIOUS] {
         let mut theme = decorations();
         theme.spacing = spacing;
-        for (sheet, gtk4) in [(gtk3(None, Some(&theme)), false), (gtk4(None, Some(&theme), false), true)] {
+        for (sheet, gtk4) in [
+            (gtk3(None, Some(&theme)), false),
+            (gtk4(None, Some(&theme), false), true),
+        ] {
             let control = control_height(&theme, gtk4);
             for (selector, declaration) in [
-                ("button.text-button", format!("min-height: {}px;", control - 2 * HAIRLINE)),
-                ("button.text-button", format!("padding: 0 {}px;", spacing.s - HAIRLINE)),
-                ("button.image-button", format!("padding: {}px;", spacing.xxs - HAIRLINE)),
-                ("entry", format!("padding-left: {}px;", spacing.xxs - FIELD_BORDER)),
+                (
+                    "button.text-button",
+                    format!("min-height: {}px;", control - 2 * HAIRLINE),
+                ),
+                (
+                    "button.text-button",
+                    format!("padding: 0 {}px;", spacing.s - HAIRLINE),
+                ),
+                (
+                    "button.image-button",
+                    format!("padding: {}px;", spacing.xxs - HAIRLINE),
+                ),
+                (
+                    "entry",
+                    format!("padding-left: {}px;", spacing.xxs - FIELD_BORDER),
+                ),
                 ("tooltip", format!("padding: {}px;", spacing.xxs)),
                 (
                     "entry, spinbutton:not(.vertical)",
@@ -1204,14 +1435,23 @@ fn controls_take_their_size_from_the_cosmic_spacing_scale() {
                 );
             }
             let (check, radio) = if gtk4 {
-                ("checkbutton > check:dir(ltr)", "checkbutton > radio:dir(ltr)")
+                (
+                    "checkbutton > check:dir(ltr)",
+                    "checkbutton > radio:dir(ltr)",
+                )
             } else {
                 ("checkbutton check:dir(ltr)", "radiobutton radio:dir(ltr)")
             };
-            assert!(rule_with(&sheet, check, &format!("margin: 0 {}px 0 0;", spacing.xxs)).is_some());
-            assert!(rule_with(&sheet, radio, &format!("margin: 0 {}px 0 0;", spacing.xs)).is_some());
-            assert!(sheet.contains(&format!("margin: 0 8px;\n  min-height: {HAIRLINE}px;")),
-                "libcosmic's light divider is padded by a fixed 8px");
+            assert!(
+                rule_with(&sheet, check, &format!("margin: 0 {}px 0 0;", spacing.xxs)).is_some()
+            );
+            assert!(
+                rule_with(&sheet, radio, &format!("margin: 0 {}px 0 0;", spacing.xs)).is_some()
+            );
+            assert!(
+                sheet.contains(&format!("margin: 0 8px;\n  min-height: {HAIRLINE}px;")),
+                "libcosmic's light divider is padded by a fixed 8px"
+            );
         }
         assert_eq!(control_height(&theme, true), spacing.l);
     }
@@ -1219,7 +1459,10 @@ fn controls_take_their_size_from_the_cosmic_spacing_scale() {
 
 #[test]
 fn search_entries_are_as_tall_as_every_other_field() {
-    for sheet in [gtk3(None, Some(&decorations())), gtk4(None, Some(&decorations()), false)] {
+    for sheet in [
+        gtk3(None, Some(&decorations())),
+        gtk4(None, Some(&decorations()), false),
+    ] {
         let search = rule_with(&sheet, "entry.search", "border-radius").expect("search rule");
         assert!(!search.contains("min-height"));
     }
@@ -1247,7 +1490,7 @@ fn every_variant() -> Vec<(&'static Toolkit, Option<Glass>, Option<Decorations>,
         for theme in &themes {
             for glass in &glasses {
                 for blur in [false, true] {
-                    variants.push((toolkit, *glass, theme.clone(), blur));
+                    variants.push((toolkit, *glass, *theme, blur));
                 }
             }
         }
@@ -1259,12 +1502,16 @@ fn every_variant() -> Vec<(&'static Toolkit, Option<Glass>, Option<Decorations>,
 fn every_name_a_stylesheet_asks_for_has_a_value() {
     for (toolkit, glass, theme, blur) in every_variant() {
         let values = values_for(toolkit, glass.as_ref(), theme.as_ref(), blur);
-        for sheet in sheets(toolkit, glass.as_ref(), theme.as_ref()) {
+        for sheet in sheets(toolkit, glass.as_ref(), theme.as_ref(), true) {
             for name in placeholders(sheet.css) {
-                assert!(values.get(name).is_some(), "{} asks for ${{{name}}}", sheet.path);
+                assert!(
+                    values.get(name).is_some(),
+                    "{} asks for ${{{name}}}",
+                    sheet.path
+                );
             }
         }
-        let css = stylesheet(toolkit, glass.as_ref(), theme.as_ref(), blur);
+        let css = stylesheet(toolkit, glass.as_ref(), theme.as_ref(), blur, true);
         assert!(!css.contains("${"), "a placeholder reached GTK");
         assert!(!css.contains("/*"), "a comment reached GTK");
     }
@@ -1279,6 +1526,10 @@ fn every_value_is_asked_for_by_some_stylesheet() {
         let values = values_for(toolkit, Some(&glass()), Some(&theme), true);
         defined.extend(values.entries().iter().map(|(name, _)| *name));
         let mut files: Vec<&Sheet> = vec![toolkit.glass, toolkit.glass_maximized];
+        files.extend(toolkit.solid);
+        if toolkit.gtk4 {
+            files.extend([&GTK4_VARIABLES, &GTK4_NAMED_COLORS]);
+        }
         files.extend(toolkit.components);
         files.extend([toolkit.headerbar, toolkit.headerbar_size]);
         asked.extend(files.iter().flat_map(|sheet| placeholders(sheet.css)));
@@ -1295,6 +1546,9 @@ fn every_file_in_css_reaches_the_stylesheet() {
         ACCENT.path,
         LIBREOFFICE_TOOLBAR.path,
         "gtk3/fallback-palette.css",
+        "gtk4/fallback-palette.css",
+        GTK4_VARIABLES.path,
+        GTK4_NAMED_COLORS.path,
     ];
     for toolkit in [&GTK3, &GTK4] {
         listed.extend([
@@ -1304,12 +1558,16 @@ fn every_file_in_css_reaches_the_stylesheet() {
             toolkit.headerbar_size.path,
         ]);
         listed.extend(toolkit.components.iter().map(|sheet| sheet.path));
+        listed.extend(toolkit.solid.map(|sheet| sheet.path));
     }
     for dir in ["common", "gtk3", "gtk4"] {
         for entry in std::fs::read_dir(root.join(dir)).expect("the css folder") {
             let name = entry.expect("a file").file_name();
             let path = format!("{dir}/{}", name.to_string_lossy());
-            assert!(listed.contains(&path.as_str()), "css/{path} is never loaded");
+            assert!(
+                listed.contains(&path.as_str()),
+                "css/{path} is never loaded"
+            );
         }
     }
 }
@@ -1327,9 +1585,15 @@ fn libreoffice_shrinks_our_sizes_and_yields_to_the_libcosmic_controls() {
     let lo = position(&GTK3, "gtk3/libreoffice.css");
     assert_eq!(lo, position(&GTK3, "gtk3/sizes.css") + 1);
     for later in ["gtk3/tabs.css", "gtk3/spinbutton.css", "gtk3/dropdown.css"] {
-        assert!(position(&GTK3, later) > lo, "{later} must follow libreoffice.css");
+        assert!(
+            position(&GTK3, later) > lo,
+            "{later} must follow libreoffice.css"
+        );
     }
-    assert!(GTK4.components.iter().all(|sheet| !sheet.path.contains("libreoffice")));
+    assert!(GTK4
+        .components
+        .iter()
+        .all(|sheet| !sheet.path.contains("libreoffice")));
 }
 
 #[test]
@@ -1347,8 +1611,16 @@ fn sizes_follow_the_colours_and_precede_the_libcosmic_controls() {
 
 #[test]
 fn gtk3_names_no_dropdown_widget_it_does_not_have() {
-    for sheet in GTK3.components.iter().filter(|sheet| sheet.path.starts_with("gtk3/")) {
-        assert!(!sheet.css.contains("dropdown >"), "{} names GTK 4's dropdown", sheet.path);
+    for sheet in GTK3
+        .components
+        .iter()
+        .filter(|sheet| sheet.path.starts_with("gtk3/"))
+    {
+        assert!(
+            !sheet.css.contains("dropdown >"),
+            "{} names GTK 4's dropdown",
+            sheet.path
+        );
     }
 }
 
@@ -1356,7 +1628,11 @@ fn gtk3_names_no_dropdown_widget_it_does_not_have() {
 fn every_component_file_says_what_it_draws() {
     for toolkit in [&GTK3, &GTK4] {
         for sheet in toolkit.components {
-            assert!(sheet.css.starts_with("/* "), "{} has no heading", sheet.path);
+            assert!(
+                sheet.css.starts_with("/* "),
+                "{} has no heading",
+                sheet.path
+            );
         }
     }
 }
@@ -1380,6 +1656,10 @@ fn header_and_glass_values_stay_in_their_own_files() {
     ];
     for toolkit in [&GTK3, &GTK4] {
         let mut files: Vec<&Sheet> = vec![toolkit.glass, toolkit.glass_maximized];
+        files.extend(toolkit.solid);
+        if toolkit.gtk4 {
+            files.extend([&GTK4_VARIABLES, &GTK4_NAMED_COLORS]);
+        }
         files.extend(toolkit.components);
         files.extend([toolkit.headerbar, toolkit.headerbar_size]);
         for sheet in files {
@@ -1399,7 +1679,7 @@ fn header_and_glass_values_stay_in_their_own_files() {
 #[test]
 fn no_rule_repeats_what_its_own_shorthand_set() {
     for toolkit in [&GTK3, &GTK4] {
-        let css = stylesheet(toolkit, None, Some(&decorations()), false);
+        let css = stylesheet(toolkit, None, Some(&decorations()), false, true);
         for rule in css.split('}') {
             let Some((selector, body)) = rule.split_once('{') else {
                 continue;
@@ -1410,11 +1690,17 @@ fn no_rule_repeats_what_its_own_shorthand_set() {
             };
             let selector = selector.trim();
             if declared("border") {
-                assert!(!declared("border-image"), "{selector}: `border` already resets border-image");
+                assert!(
+                    !declared("border-image"),
+                    "{selector}: `border` already resets border-image"
+                );
             }
             if body.contains("background: none") {
                 for property in ["background-color", "background-image"] {
-                    assert!(!declared(property), "{selector}: `background: none` already sets {property}");
+                    assert!(
+                        !declared(property),
+                        "{selector}: `background: none` already sets {property}"
+                    );
                 }
             }
         }
@@ -1427,7 +1713,9 @@ fn menus_take_their_colours_from_the_background_component() {
     let hover = format!("background-color: {};", theme.bg_component_hover);
     let accel = format!(
         "color: {};",
-        theme.bg_component_on.with_alpha(theme.bg_component_on.opacity() * 0.75)
+        theme
+            .bg_component_on
+            .with_alpha(theme.bg_component_on.opacity() * 0.75)
     );
     let gtk4_sheet = gtk4(None, Some(&theme), false);
     assert!(rule_with(&gtk4_sheet, "popover.menu modelbutton:hover", &hover).is_some());
@@ -1438,7 +1726,12 @@ fn menus_take_their_colours_from_the_background_component() {
     assert!(rule_with(&gtk3_sheet, "menubar > menuitem:hover", &hover).is_some());
     assert!(rule_with(&gtk3_sheet, "menu menuitem accelerator", &accel).is_some());
     for sheet in [&gtk3_sheet, &gtk4_sheet] {
-        assert!(rule_with(sheet, "popover separator", &format!("background-color: {};", theme.bg_divider)).is_some());
+        assert!(rule_with(
+            sheet,
+            "popover separator",
+            &format!("background-color: {};", theme.bg_divider)
+        )
+        .is_some());
     }
 }
 
@@ -1447,18 +1740,44 @@ fn calendar_days_are_the_buttons_libcosmic_draws_them_with() {
     let theme = decorations();
     let sheet = gtk4(None, Some(&theme), false);
     for (selector, declaration) in [
-        ("calendar > grid > label.day-number", format!("color: {};", theme.active_icon)),
-        ("calendar > grid > label.day-number.today", format!("background-color: {};", theme.button_base)),
-        ("calendar > grid > label.day-number:selected", format!("background-color: {};", theme.accent)),
-        ("calendar > grid > label.day-number:selected", format!("color: {};", theme.accent_on)),
+        (
+            "calendar > grid > label.day-number",
+            format!("color: {};", theme.active_icon),
+        ),
+        (
+            "calendar > grid > label.day-number.today",
+            format!("background-color: {};", theme.button_base),
+        ),
+        (
+            "calendar > grid > label.day-number:selected",
+            format!("background-color: {};", theme.accent),
+        ),
+        (
+            "calendar > grid > label.day-number:selected",
+            format!("color: {};", theme.accent_on),
+        ),
     ] {
-        assert!(rule_with(&sheet, selector, &declaration).is_some(), "{selector} lacks {declaration}");
+        assert!(
+            rule_with(&sheet, selector, &declaration).is_some(),
+            "{selector} lacks {declaration}"
+        );
     }
     let gtk3_sheet = gtk3(None, Some(&theme));
-    assert!(rule_with(&gtk3_sheet, "calendar:selected", &format!("background-color: {};", theme.accent)).is_some());
+    assert!(rule_with(
+        &gtk3_sheet,
+        "calendar:selected",
+        &format!("background-color: {};", theme.accent)
+    )
+    .is_some());
     for css in [&sheet, &gtk3_sheet] {
-        for rule in css.split('}').filter(|rule| rule.trim_start().starts_with("calendar")) {
-            assert!(!rule.contains("font-weight"), "no calendar day is bold in libcosmic: {rule}");
+        for rule in css
+            .split('}')
+            .filter(|rule| rule.trim_start().starts_with("calendar"))
+        {
+            assert!(
+                !rule.contains("font-weight"),
+                "no calendar day is bold in libcosmic: {rule}"
+            );
         }
     }
 }
@@ -1487,7 +1806,10 @@ fn high_contrast_tracks_follow_libcosmic_slider_and_progress_bar() {
     ] {
         let sheet = gtk4(None, Some(theme), false);
         let rule = rule_with(&sheet, "progressbar > trough", "min-height: 4px;").expect("trough");
-        assert!(rule.contains(&format!("background-color: {trough};")), "{rule}");
+        assert!(
+            rule.contains(&format!("background-color: {trough};")),
+            "{rule}"
+        );
         assert_eq!(rule.contains(&border(theme)), outlined, "{rule}");
         let slider = rule_with(&sheet, "scale > trough", "min-height: 4px;").expect("slider");
         assert_eq!(slider.contains(&border(theme)), outlined, "{slider}");
@@ -1495,7 +1817,10 @@ fn high_contrast_tracks_follow_libcosmic_slider_and_progress_bar() {
     let normal = Decorations::default_dark();
     let sheet = gtk4(None, Some(&normal), false);
     let rule = rule_with(&sheet, "progressbar > trough", "min-height: 4px;").expect("trough");
-    assert!(rule.contains(&format!("background-color: {};", normal.bg_divider)), "{rule}");
+    assert!(
+        rule.contains(&format!("background-color: {};", normal.bg_divider)),
+        "{rule}"
+    );
 }
 
 #[test]
@@ -1513,7 +1838,9 @@ fn gtk3_focus_rings_follow_the_radius_of_their_button() {
             let last = s.split_whitespace().last().unwrap_or("");
             last.starts_with("button") || last.starts_with("switch")
         });
-        let radius = body.lines().find_map(|l| l.trim().strip_prefix("border-radius:"));
+        let radius = body
+            .lines()
+            .find_map(|l| l.trim().strip_prefix("border-radius:"));
         if let (true, Some(radius)) = (focusable, radius) {
             let ring = format!("-gtk-outline-radius:{radius}");
             assert!(body.contains(&ring), "{selectors}: {body}");
@@ -1536,9 +1863,16 @@ fn window_controls_keep_their_size_in_every_state() {
         gtk4(Some(&glass()), Some(&decorations()), false),
         gtk4(None, None, false),
     ] {
-        let rule = rule_with(&sheet, "windowcontrols > button.image-button", "padding: 0;")
-            .expect("rest rule for window controls");
-        for state in ["windowcontrols > button:hover", "windowcontrols > button:active"] {
+        let rule = rule_with(
+            &sheet,
+            "windowcontrols > button.image-button",
+            "padding: 0;",
+        )
+        .expect("rest rule for window controls");
+        for state in [
+            "windowcontrols > button:hover",
+            "windowcontrols > button:active",
+        ] {
             assert!(rule.contains(state), "{state} must share the rest rule");
         }
         assert!(rule.contains("min-width: 32px;") && rule.contains("min-height: 32px;"));
@@ -1553,11 +1887,25 @@ fn inactive_tabs_and_switcher_items_are_normal_weight_like_libcosmic() {
     // active one.
     let theme = decorations();
     for (sheet, items) in [
-        (gtk4(None, Some(&theme), false), &["viewswitcher button", "stackswitcher > button", "toggle-group.flat > toggle", "tabbar tab"][..]),
-        (gtk3(None, Some(&theme)), &["notebook > header > tabs > tab"][..]),
+        (
+            gtk4(None, Some(&theme), false),
+            &[
+                "viewswitcher button",
+                "stackswitcher > button",
+                "toggle-group.flat > toggle",
+                "tabbar tab",
+            ][..],
+        ),
+        (
+            gtk3(None, Some(&theme)),
+            &["notebook > header > tabs > tab"][..],
+        ),
     ] {
         for item in items {
-            assert!(rule_with(&sheet, item, "font-weight: normal;").is_some(), "{item}");
+            assert!(
+                rule_with(&sheet, item, "font-weight: normal;").is_some(),
+                "{item}"
+            );
         }
     }
 }
@@ -1568,11 +1916,34 @@ fn state_colours_change_at_once_like_libcosmic() {
     // switch is the one control it animates, so it keeps the theme's.
     let theme = decorations();
     for (sheet, nodes) in [
-        (gtk4(None, Some(&theme), false), &["button", "toggle-group > toggle", "row", "entry", "check", "scrollbar > range > trough"][..]),
-        (gtk3(None, Some(&theme)), &["button", "row", "entry", "check", "radio", "scrollbar slider"][..]),
+        (
+            gtk4(None, Some(&theme), false),
+            &[
+                "button",
+                "toggle-group > toggle",
+                "row",
+                "entry",
+                "check",
+                "scrollbar > range > trough",
+            ][..],
+        ),
+        (
+            gtk3(None, Some(&theme)),
+            &[
+                "button",
+                "row",
+                "entry",
+                "check",
+                "radio",
+                "scrollbar slider",
+            ][..],
+        ),
     ] {
         for node in nodes {
-            assert!(rule_with(&sheet, node, "transition: none;").is_some(), "{node}");
+            assert!(
+                rule_with(&sheet, node, "transition: none;").is_some(),
+                "{node}"
+            );
         }
         assert!(rule_with(&sheet, "switch", "transition: none;").is_none());
     }
@@ -1584,11 +1955,24 @@ fn scroll_bars_keep_their_size_under_the_pointer() {
     // bar is one size in every state.
     let theme = decorations();
     let gtk4 = gtk4(None, Some(&theme), false);
-    assert!(rule_with(&gtk4, "scrollbar.vertical > range > trough", "margin-left: 8px;").is_some());
-    assert!(rule_with(&gtk4, "scrollbar.horizontal > range > trough", "margin-top: 8px;").is_some());
+    assert!(rule_with(
+        &gtk4,
+        "scrollbar.vertical > range > trough",
+        "margin-left: 8px;"
+    )
+    .is_some());
+    assert!(rule_with(
+        &gtk4,
+        "scrollbar.horizontal > range > trough",
+        "margin-top: 8px;"
+    )
+    .is_some());
     let gtk3 = gtk3(None, Some(&theme));
     let thumb = rule_with(&gtk3, "scrollbar slider", "min-width: 8px;").expect("thumb");
-    assert!(thumb.contains("margin: -1px;") && thumb.contains("border: 4px solid transparent;"), "{thumb}");
+    assert!(
+        thumb.contains("margin: -1px;") && thumb.contains("border: 4px solid transparent;"),
+        "{thumb}"
+    );
 }
 
 #[test]
@@ -1604,7 +1988,12 @@ fn disabled_headerbar_icon_buttons_dim_instead_of_keeping_accent() {
     }
     for sheet in [gtk3(None, None), gtk4(None, None, false)] {
         assert!(
-            rule_with(&sheet, &format!("headerbar {PLAIN_ICON}:disabled"), fallback).is_some(),
+            rule_with(
+                &sheet,
+                &format!("headerbar {PLAIN_ICON}:disabled"),
+                fallback
+            )
+            .is_some(),
             "disabled headerbar icon buttons must dim without a COSMIC theme"
         );
     }
@@ -1615,7 +2004,12 @@ fn marked_scales_keep_hover_active_and_disabled_in_gtk4() {
     let sheet = gtk4(None, Some(&decorations()), false);
     assert!(!sheet.contains(".marks-before.marks-after > trough > slider"));
     assert!(rule_with(&sheet, "scale > trough > slider:hover", "border-color:").is_some());
-    assert!(rule_with(&sheet, "scale:disabled > trough > slider", "background-color:").is_some());
+    assert!(rule_with(
+        &sheet,
+        "scale:disabled > trough > slider",
+        "background-color:"
+    )
+    .is_some());
 }
 
 #[test]
@@ -1658,9 +2052,12 @@ fn link_buttons_keep_square_radius_zero_like_libcosmic() {
     for sheet in [gtk3(None, Some(&theme)), gtk4(None, Some(&theme), false)] {
         assert!(rule_with(&sheet, "button.link", "border-radius: 0px;").is_some());
     }
-    assert!(
-        rule_with(&gtk3(None, Some(&theme)), "button.link", "-gtk-outline-radius: 0px;").is_some()
-    );
+    assert!(rule_with(
+        &gtk3(None, Some(&theme)),
+        "button.link",
+        "-gtk-outline-radius: 0px;"
+    )
+    .is_some());
 }
 
 #[test]
@@ -1703,14 +2100,12 @@ fn disabled_segmented_toggles_dim_in_gtk4() {
             .bg_component_on
             .with_alpha(theme.bg_component_on.opacity() * 0.5)
     );
-    assert!(
-        rule_with(
-            &gtk4(None, Some(&theme), false),
-            "toggle-group:not(.flat) > toggle:disabled",
-            &dimmed
-        )
-        .is_some()
-    );
+    assert!(rule_with(
+        &gtk4(None, Some(&theme), false),
+        "toggle-group:not(.flat) > toggle:disabled",
+        &dimmed
+    )
+    .is_some());
 }
 
 #[test]
@@ -1768,7 +2163,13 @@ fn chrome_bars_and_containers_draw_no_unwanted_borders_like_libcosmic() {
         assert!(rule_with(sheet, "list.boxed-list", "box-shadow: none;").is_some());
         assert!(rule_with(sheet, ".card", "box-shadow: none;").is_some());
     }
-    for sel in ["toolbar", "statusbar", ".sidebar:not(separator)", "scrollbar.top", "calendar.header"] {
+    for sel in [
+        "toolbar",
+        "statusbar",
+        ".sidebar:not(separator)",
+        "scrollbar.top",
+        "calendar.header",
+    ] {
         assert!(
             rule_with(&gtk3_sheet, sel, "border: none;").is_some(),
             "GTK 3 {sel} must drop its border"
@@ -1794,22 +2195,18 @@ fn chrome_bars_and_containers_draw_no_unwanted_borders_like_libcosmic() {
     )));
 
     // Tiled windows drop corner radius while keeping the 1px window border.
-    assert!(
-        rule_with(
-            &gtk4_sheet,
-            "window.csd:not(.maximized):not(.fullscreen)",
-            &format!("box-shadow: inset 0 0 0 1px {};", theme.bg_divider)
-        )
-        .is_some()
-    );
-    assert!(
-        rule_with(
-            &gtk3_sheet,
-            "window.csd:not(.popup):not(.maximized):not(.fullscreen) decoration",
-            &format!("border: 1px solid {};", theme.bg_divider)
-        )
-        .is_some()
-    );
+    assert!(rule_with(
+        &gtk4_sheet,
+        "window.csd:not(.maximized):not(.fullscreen)",
+        &format!("box-shadow: inset 0 0 0 1px {};", theme.bg_divider)
+    )
+    .is_some());
+    assert!(rule_with(
+        &gtk3_sheet,
+        "window.csd:not(.popup):not(.maximized):not(.fullscreen) decoration",
+        &format!("border: 1px solid {};", theme.bg_divider)
+    )
+    .is_some());
 }
 
 #[test]
@@ -1828,10 +2225,19 @@ fn libreoffice_toolbar_gets_divider_lines_above_and_below_only_for_libreoffice()
         &format!("linear-gradient({divider}, {divider})"),
     )
     .expect("LibreOffice's toolbar area is outlined in the divider colour");
-    assert!(rule.contains("background-size: 100% 1px, 100% 1px;"), "1px, full width");
-    assert!(rule.contains("background-position: left top, left bottom;"), "above and below");
+    assert!(
+        rule.contains("background-size: 100% 1px, 100% 1px;"),
+        "1px, full width"
+    );
+    assert!(
+        rule.contains("background-position: left top, left bottom;"),
+        "above and below"
+    );
     for colour in [theme.accent, theme.active_icon] {
-        assert!(!rule.contains(&colour.to_string()), "the lines never use the accent");
+        assert!(
+            !rule.contains(&colour.to_string()),
+            "the lines never use the accent"
+        );
     }
 }
 
@@ -1842,10 +2248,16 @@ fn dialog_windows_leave_their_shadow_to_the_compositor_and_sheets_keep_libcosmic
     let gtk4_sheet = gtk4(None, Some(&theme), false);
     let gtk3_sheet = gtk3(None, Some(&theme));
 
-    for toplevel in ["window.dialog:not(.maximized)", "window.messagedialog.csd:not(.solid-csd)"] {
+    for toplevel in [
+        "window.dialog:not(.maximized)",
+        "window.messagedialog.csd:not(.solid-csd)",
+    ] {
         let rule = rule_with(&gtk4_sheet, toplevel, "box-shadow:")
             .expect("a GTK 4 dialog window keeps its 1px border");
-        assert!(!rule.contains(&shadow), "{toplevel} must not draw an outer shadow");
+        assert!(
+            !rule.contains(&shadow),
+            "{toplevel} must not draw an outer shadow"
+        );
     }
     assert!(
         rule_with(&gtk4_sheet, "floating-sheet > sheet", &shadow).is_some(),
@@ -1864,10 +2276,17 @@ fn dialog_windows_leave_their_shadow_to_the_compositor_and_sheets_keep_libcosmic
     )
     .expect("a GTK 3 dialog window draws no outer shadow");
     assert!(floating.contains(&format!("border: 1px solid {};", theme.primary_divider)));
-    assert!(!gtk3_sheet.contains(&shadow), "no GTK 3 surface draws the dialog shadow itself");
     assert!(
-        rule_with(&gtk3_sheet, "dialog.csd:not(.popup).tiled decoration", "border-radius: 0px;")
-            .is_some(),
+        !gtk3_sheet.contains(&shadow),
+        "no GTK 3 surface draws the dialog shadow itself"
+    );
+    assert!(
+        rule_with(
+            &gtk3_sheet,
+            "dialog.csd:not(.popup).tiled decoration",
+            "border-radius: 0px;"
+        )
+        .is_some(),
         "a tiled GTK 3 dialog drops its corners"
     );
 }
@@ -1881,24 +2300,37 @@ fn every_tab_has_the_same_size_wherever_it_sits() {
     ] {
         let mut theme = decorations();
         theme.spacing = spacing;
-        for (gtk4_toolkit, sheet) in [(false, gtk3(None, Some(&theme))), (true, gtk4(None, Some(&theme), false))] {
+        for (gtk4_toolkit, sheet) in [
+            (false, gtk3(None, Some(&theme))),
+            (true, gtk4(None, Some(&theme), false)),
+        ] {
             // Notebook tabs, libadwaita tabs and stack switcher buttons share
             // one rule: 32px tall, 76px wide at least, no gap.
             let tab = sheet
                 .split('}')
                 .find(|rule| {
                     rule.contains("notebook > header > tabs > tab, tabbar tab,")
-                        && rule.contains("stackswitcher > button, stackswitcher > button.text-button {")
+                        && rule.contains(
+                            "stackswitcher > button, stackswitcher > button.text-button {",
+                        )
                 })
                 .unwrap_or_else(|| panic!("{name}: one rule for every tab"));
             assert!(tab.contains("min-height: 32px;"), "{name}: {tab}");
             let min_width = 76 - 2 * spacing.s;
-            assert!(tab.contains(&format!("min-width: {min_width}px;")), "{name}: 76px wide at least");
-            assert!(tab.contains(&format!("padding: 0 {}px;", spacing.s)), "{name}: space_s at the sides");
+            assert!(
+                tab.contains(&format!("min-width: {min_width}px;")),
+                "{name}: 76px wide at least"
+            );
+            assert!(
+                tab.contains(&format!("padding: 0 {}px;", spacing.s)),
+                "{name}: space_s at the sides"
+            );
             assert!(tab.contains("margin: 0;"), "{name}: no gap between tabs");
             if gtk4_toolkit {
                 assert!(rule_with(&sheet, "tabbar tabbox", "min-height: 32px;").is_some());
-                assert!(rule_with(&sheet, "viewswitcher button.toggle", "min-height: 32px;").is_some());
+                assert!(
+                    rule_with(&sheet, "viewswitcher button.toggle", "min-height: 32px;").is_some()
+                );
                 assert!(rule_with(&sheet, "viewswitcher", "border-spacing: 0;").is_some());
             }
         }
@@ -1920,7 +2352,10 @@ fn text_classes_follow_libcosmic_typography() {
     ];
     const BODY: f64 = 14.0;
     let theme = decorations();
-    for (gtk4_toolkit, sheet) in [(false, gtk3(None, Some(&theme))), (true, gtk4(None, Some(&theme), false))] {
+    for (gtk4_toolkit, sheet) in [
+        (false, gtk3(None, Some(&theme))),
+        (true, gtk4(None, Some(&theme), false)),
+    ] {
         for (class, size, line, weight) in STEPS {
             let rule = rule_with(&sheet, class, &format!("font-weight: {weight};"))
                 .unwrap_or_else(|| panic!("{class} has libcosmic's weight {weight}"));
@@ -1930,16 +2365,24 @@ fn text_classes_follow_libcosmic_typography() {
                 .and_then(|rest| rest.split('%').next())
                 .and_then(|value| value.parse::<f64>().ok())
                 .unwrap_or_else(|| panic!("{class} sizes itself relative to the body"));
-            assert!((percent / 100.0 * BODY - size).abs() < 0.01, "{class}: {size}px");
+            assert!(
+                (percent / 100.0 * BODY - size).abs() < 0.01,
+                "{class}: {size}px"
+            );
             let has_line = rule.contains("line-height");
-            assert_eq!(has_line, gtk4_toolkit, "{class}: line-height only where GTK has it");
+            assert_eq!(
+                has_line, gtk4_toolkit,
+                "{class}: line-height only where GTK has it"
+            );
             if gtk4_toolkit {
                 let em = rule
                     .split("line-height: ")
                     .nth(1)
                     .and_then(|rest| rest.split("em").next())
                     .and_then(|value| value.parse::<f64>().ok())
-                    .unwrap_or_else(|| panic!("{class}: line height in em, Pango multiplies a bare number"));
+                    .unwrap_or_else(|| {
+                        panic!("{class}: line height in em, Pango multiplies a bare number")
+                    });
                 assert!((em * size - line).abs() < 0.05, "{class}: {line}px tall");
             }
         }
@@ -1964,10 +2407,19 @@ fn toasts_are_padded_and_spaced_like_libcosmic_toaster() {
             rule_with(&sheet, "toast > widget", &format!("margin: 0 {gap}px 0 0;")).is_some(),
             "the message ends space_s before the buttons"
         );
-        assert!(rule_with(&sheet, "toast > widget > label.heading", "font-weight: 400;").is_some());
+        assert!(rule_with(
+            &sheet,
+            "toast > widget > label.heading",
+            "font-weight: 400;"
+        )
+        .is_some());
         assert!(
-            rule_with(&sheet, "toast > button.text-button", &format!("color: {};", theme.active_icon))
-                .is_some(),
+            rule_with(
+                &sheet,
+                "toast > button.text-button",
+                &format!("color: {};", theme.active_icon)
+            )
+            .is_some(),
             "the action is a text button in accent_text"
         );
     }
@@ -1978,26 +2430,53 @@ fn alert_dialogs_are_spaced_like_libcosmic_dialog() {
     let theme = decorations();
     let space = theme.spacing;
     let sheet = gtk4(None, Some(&theme), false);
-    let message = rule_with(&sheet, "dialog.alert .message-area", &format!("padding-top: {}px;", space.m))
-        .expect("space_m above the title");
-    assert!(message.contains(&format!("border-spacing: {}px;", space.xxs)), "space_xxs title to body");
-    assert!(rule_with(&sheet, "dialog.alert.short .message-area", &format!("padding-top: {}px;", space.m)).is_some());
+    let message = rule_with(
+        &sheet,
+        "dialog.alert .message-area",
+        &format!("padding-top: {}px;", space.m),
+    )
+    .expect("space_m above the title");
+    assert!(
+        message.contains(&format!("border-spacing: {}px;", space.xxs)),
+        "space_xxs title to body"
+    );
+    assert!(rule_with(
+        &sheet,
+        "dialog.alert.short .message-area",
+        &format!("padding-top: {}px;", space.m)
+    )
+    .is_some());
     assert!(rule_with(
         &sheet,
         "dialog.alert .message-area.has-heading.has-body",
         &format!("border-spacing: {}px;", space.xxs)
     )
     .is_some());
-    assert!(rule_with(&sheet, "dialog.alert .message-area > .body", &format!("padding-left: {}px;", space.m)).is_some());
     assert!(rule_with(
         &sheet,
-        "dialog.alert .response-area",
-        &format!("padding: {}px {}px {}px {}px;", space.l, space.m, space.m, space.m)
+        "dialog.alert .message-area > .body",
+        &format!("padding-left: {}px;", space.m)
     )
-    .is_some(), "space_l above the buttons, space_m around them");
+    .is_some());
     assert!(
-        rule_with(&sheet, "dialog.alert .message-area > .heading-bin > label.title-2", "font-size: 171.429%;")
-            .is_some(),
+        rule_with(
+            &sheet,
+            "dialog.alert .response-area",
+            &format!(
+                "padding: {}px {}px {}px {}px;",
+                space.l, space.m, space.m, space.m
+            )
+        )
+        .is_some(),
+        "space_l above the buttons, space_m around them"
+    );
+    assert!(
+        rule_with(
+            &sheet,
+            "dialog.alert .message-area > .heading-bin > label.title-2",
+            "font-size: 171.429%;"
+        )
+        .is_some(),
         "the title is title3"
     );
 }
@@ -2008,15 +2487,34 @@ fn libadwaita_rows_are_list_column_items_holding_a_settings_item() {
         let mut theme = decorations();
         theme.spacing = spacing;
         let sheet = gtk4(None, Some(&theme), false);
-        let header = rule_with(&sheet, "row > box.header", &format!("margin-left: {}px;", spacing.m))
-            .expect("list_column pads items space_m at the sides");
+        let header = rule_with(
+            &sheet,
+            "row > box.header",
+            &format!("margin-left: {}px;", spacing.m),
+        )
+        .expect("list_column pads items space_m at the sides");
         assert!(header.contains(&format!("margin-right: {}px;", spacing.m)));
         assert!(header.contains("min-height: 48px;"));
-        assert!(header.contains(&format!("border-spacing: {}px;", spacing.xs)), "space_xs before the control");
-        let title = rule_with(&sheet, "row > box.header > box.title", &format!("margin-top: {}px;", spacing.xxs))
-            .expect("space_xxs above and below the text");
-        assert!(title.contains("border-spacing: 2px;"), "settings::item puts the description 2px below");
-        assert!(rule_with(&sheet, "row.entry > box.header > .editable-area", "padding: 0;").is_some());
+        assert!(
+            header.contains(&format!("border-spacing: {}px;", spacing.xs)),
+            "space_xs before the control"
+        );
+        let title = rule_with(
+            &sheet,
+            "row > box.header > box.title",
+            &format!("margin-top: {}px;", spacing.xxs),
+        )
+        .expect("space_xxs above and below the text");
+        assert!(
+            title.contains("border-spacing: 2px;"),
+            "settings::item puts the description 2px below"
+        );
+        assert!(rule_with(
+            &sheet,
+            "row.entry > box.header > .editable-area",
+            "padding: 0;"
+        )
+        .is_some());
     }
 }
 
@@ -2027,13 +2525,29 @@ fn navigation_sidebars_are_spaced_like_libcosmic_nav_bar() {
         theme.spacing = spacing;
         let sheet = gtk4(None, Some(&theme), false);
         let (xxs, s) = (spacing.xxs, spacing.s);
-        assert!(rule_with(&sheet, ".navigation-sidebar", &format!("padding: {xxs}px {xxs}px 0 {xxs}px;")).is_some());
-        let row = rule_with(&sheet, ".navigation-sidebar > row", &format!("margin: 0 0 {xxs}px 0;"))
-            .expect("space_xxs between items");
-        assert!(row.contains(&format!("padding: 0 {s}px;")), "space_s at the sides of an item");
+        assert!(rule_with(
+            &sheet,
+            ".navigation-sidebar",
+            &format!("padding: {xxs}px {xxs}px 0 {xxs}px;")
+        )
+        .is_some());
+        let row = rule_with(
+            &sheet,
+            ".navigation-sidebar > row",
+            &format!("margin: 0 0 {xxs}px 0;"),
+        )
+        .expect("space_xxs between items");
+        assert!(
+            row.contains(&format!("padding: 0 {s}px;")),
+            "space_s at the sides of an item"
+        );
         assert!(rule_with(&sheet, "sidebar .navigation-sidebar > row", "padding: 0;").is_some());
-        let inner = rule_with(&sheet, "sidebar .navigation-sidebar > row > box", &format!("padding: 0 {s}px;"))
-            .expect("AdwSidebar pads its inner box");
+        let inner = rule_with(
+            &sheet,
+            "sidebar .navigation-sidebar > row > box",
+            &format!("padding: 0 {s}px;"),
+        )
+        .expect("AdwSidebar pads its inner box");
         assert!(inner.contains(&format!("border-spacing: {xxs}px;")));
         assert!(rule_with(
             &sheet,
@@ -2052,7 +2566,12 @@ fn settings_lists_are_sections_of_list_column_items() {
         "a list_column item is its 48px content, without libadwaita's 2px"
     );
     assert!(rule_with(&sheet, "preferencesgroup > box", "border-spacing: 8px;").is_some());
-    assert!(rule_with(&sheet, "preferencesgroup > box > box.header:not(.single-line)", "margin-bottom: 0;").is_some());
+    assert!(rule_with(
+        &sheet,
+        "preferencesgroup > box > box.header:not(.single-line)",
+        "margin-bottom: 0;"
+    )
+    .is_some());
 }
 
 #[test]
@@ -2062,11 +2581,34 @@ fn gtk3_sidebars_are_spaced_like_libcosmic_nav_bar() {
     let sheet = gtk3(None, Some(&theme));
     let around = format!("padding: {xxs}px {xxs}px 0 {xxs}px;");
     assert!(rule_with(&sheet, ".navigation-sidebar", &around).is_some());
-    assert!(rule_with(&sheet, "placessidebar list", &around).is_some(), "GTK 3's places list has no .navigation-sidebar");
-    assert!(rule_with(&sheet, ".navigation-sidebar > row", &format!("padding: 0 {s}px;")).is_some());
-    assert!(rule_with(&sheet, "placessidebar list > row", &format!("margin: 0 0 {xxs}px 0;")).is_some());
-    assert!(rule_with(&sheet, "placessidebar row > revealer", &format!("padding: 0 {s}px;")).is_some());
-    assert!(rule_with(&sheet, "placessidebar row image.sidebar-icon:dir(ltr)", &format!("padding-right: {xxs}px;")).is_some());
+    assert!(
+        rule_with(&sheet, "placessidebar list", &around).is_some(),
+        "GTK 3's places list has no .navigation-sidebar"
+    );
+    assert!(rule_with(
+        &sheet,
+        ".navigation-sidebar > row",
+        &format!("padding: 0 {s}px;")
+    )
+    .is_some());
+    assert!(rule_with(
+        &sheet,
+        "placessidebar list > row",
+        &format!("margin: 0 0 {xxs}px 0;")
+    )
+    .is_some());
+    assert!(rule_with(
+        &sheet,
+        "placessidebar row > revealer",
+        &format!("padding: 0 {s}px;")
+    )
+    .is_some());
+    assert!(rule_with(
+        &sheet,
+        "placessidebar row image.sidebar-icon:dir(ltr)",
+        &format!("padding-right: {xxs}px;")
+    )
+    .is_some());
 }
 
 #[test]
@@ -2075,11 +2617,20 @@ fn warning_info_bars_are_libcosmic_warning_banners() {
     theme.warning = Rgba::new(0x12, 0x34, 0x56, 0xFF);
     theme.warning_on = Rgba::new(0x65, 0x43, 0x21, 0xFF);
     for sheet in [gtk3(None, Some(&theme)), gtk4(None, Some(&theme), false)] {
-        let banner = rule_with(&sheet, "infobar.warning > revealer > box", &format!("background-color: {};", theme.warning))
-            .expect("the banner is warning.base");
+        let banner = rule_with(
+            &sheet,
+            "infobar.warning > revealer > box",
+            &format!("background-color: {};", theme.warning),
+        )
+        .expect("the banner is warning.base");
         assert!(banner.contains(&format!("color: {};", theme.warning_on)));
         assert!(banner.contains("border-radius: 0px;") && banner.contains("padding: 10px;"));
-        assert!(rule_with(&sheet, "infobar.warning > revealer > box label", &format!("color: {};", theme.warning_on)).is_some());
+        assert!(rule_with(
+            &sheet,
+            "infobar.warning > revealer > box label",
+            &format!("color: {};", theme.warning_on)
+        )
+        .is_some());
         assert!(rule_with(
             &sheet,
             "infobar.warning > revealer > box button:not(.suggested-action):not(.destructive-action)",
@@ -2093,12 +2644,24 @@ fn warning_info_bars_are_libcosmic_warning_banners() {
 fn gtk4_calendar_days_are_libcosmic_44px_buttons() {
     let sheet = gtk4(None, Some(&decorations()), false);
     assert!(rule_with(&sheet, "calendar > grid", "padding: 0 12px 8px 12px;").is_some());
-    let name = rule_with(&sheet, "calendar > grid > label.day-name", "font-size: 85.714%;")
-        .expect("weekday names are caption");
+    let name = rule_with(
+        &sheet,
+        "calendar > grid > label.day-name",
+        "font-size: 85.714%;",
+    )
+    .expect("weekday names are caption");
     assert!(name.contains("margin: 0;"));
-    let day = rule_with(&sheet, "calendar > grid > label.day-number", "min-height: 44px;")
-        .expect("days are 44px buttons");
-    assert!(day.contains("min-width: 44px;") && day.contains("margin: 0;") && day.contains("padding: 0;"));
+    let day = rule_with(
+        &sheet,
+        "calendar > grid > label.day-number",
+        "min-height: 44px;",
+    )
+    .expect("days are 44px buttons");
+    assert!(
+        day.contains("min-width: 44px;")
+            && day.contains("margin: 0;")
+            && day.contains("padding: 0;")
+    );
 }
 
 #[test]
@@ -2115,19 +2678,56 @@ fn fields_are_padded_from_their_outer_edge_like_libcosmic() {
                 "space_xxs from the outer edge, less the 2px border"
             );
         }
-        assert!(rule_with(&g4, "dropdown > button.toggle", &format!("padding: 0 {side}px;")).is_some());
-        assert!(rule_with(&g4, "spinbutton:not(.vertical) > text", &format!("padding: 0 {side}px;")).is_some());
-        assert!(rule_with(&g3, "combobox button.combo", &format!("padding: 0 {side}px;")).is_some());
-        assert!(rule_with(&g4, "entry.search:dir(ltr)", &format!("padding-left: {}px;", side + 8)).is_some());
+        assert!(rule_with(
+            &g4,
+            "dropdown > button.toggle",
+            &format!("padding: 0 {side}px;")
+        )
+        .is_some());
+        assert!(rule_with(
+            &g4,
+            "spinbutton:not(.vertical) > text",
+            &format!("padding: 0 {side}px;")
+        )
+        .is_some());
+        assert!(rule_with(
+            &g3,
+            "combobox button.combo",
+            &format!("padding: 0 {side}px;")
+        )
+        .is_some());
+        assert!(rule_with(
+            &g4,
+            "entry.search:dir(ltr)",
+            &format!("padding-left: {}px;", side + 8)
+        )
+        .is_some());
         assert!(rule_with(&g4, "entry.search", "border-spacing: 8px;").is_some());
-        assert!(rule_with(&g4, "entry.search > image:first-child:dir(ltr)", "margin-right: 8px;").is_some());
-        let icon = rule_with(&g3, "entry image.left", "margin-left: 8px;").expect("GTK 3 leading icon");
+        assert!(rule_with(
+            &g4,
+            "entry.search > image:first-child:dir(ltr)",
+            "margin-right: 8px;"
+        )
+        .is_some());
+        let icon =
+            rule_with(&g3, "entry image.left", "margin-left: 8px;").expect("GTK 3 leading icon");
         assert!(icon.contains("margin-right: 16px;"));
-        let icon = rule_with(&g3, "entry image.right", "margin-left: 16px;").expect("GTK 3 trailing icon");
+        let icon =
+            rule_with(&g3, "entry image.right", "margin-left: 16px;").expect("GTK 3 trailing icon");
         assert!(icon.contains("margin-right: 8px;"));
-        assert!(rule_with(&g4, "entry.password:dir(ltr)", &format!("padding-right: {}px;", side + 8)).is_some());
+        assert!(rule_with(
+            &g4,
+            "entry.password:dir(ltr)",
+            &format!("padding-right: {}px;", side + 8)
+        )
+        .is_some());
         assert!(rule_with(&g4, "entry.password", "border-spacing: 8px;").is_some());
-        assert!(rule_with(&g4, "entry.search > image:last-child:dir(ltr)", "margin-left: 8px;").is_some());
+        assert!(rule_with(
+            &g4,
+            "entry.search > image:last-child:dir(ltr)",
+            "margin-left: 8px;"
+        )
+        .is_some());
     }
 }
 
@@ -2137,9 +2737,24 @@ fn headerbar_regions_are_spaced_like_libcosmic_header_bar() {
         let mut theme = decorations();
         theme.spacing = spacing;
         let sheet = gtk4(None, Some(&theme), false);
-        assert!(rule_with(&sheet, "headerbar > windowhandle > box > box.start", &format!("border-spacing: {}px;", spacing.xxxs)).is_some());
-        assert!(rule_with(&sheet, "headerbar > windowhandle > box > box.end", &format!("border-spacing: {}px;", spacing.xxs)).is_some());
-        assert!(rule_with(&sheet, "headerbar > windowhandle > box > widget > box.start", "border-spacing: 0;").is_some());
+        assert!(rule_with(
+            &sheet,
+            "headerbar > windowhandle > box > box.start",
+            &format!("border-spacing: {}px;", spacing.xxxs)
+        )
+        .is_some());
+        assert!(rule_with(
+            &sheet,
+            "headerbar > windowhandle > box > box.end",
+            &format!("border-spacing: {}px;", spacing.xxs)
+        )
+        .is_some());
+        assert!(rule_with(
+            &sheet,
+            "headerbar > windowhandle > box > widget > box.start",
+            "border-spacing: 0;"
+        )
+        .is_some());
         assert!(
             rule_with(
                 &sheet,
@@ -2159,10 +2774,19 @@ fn split_buttons_and_button_content_follow_libcosmic_buttons() {
         theme.spacing = spacing;
         let sheet = gtk4(None, Some(&theme), false);
         let control = control_height(&theme, true);
-        let both = rule_with(&sheet, "splitbutton > button", &format!("min-height: {}px;", control - 2 * HAIRLINE))
-            .expect("both halves are as tall as a text button");
+        let both = rule_with(
+            &sheet,
+            "splitbutton > button",
+            &format!("min-height: {}px;", control - 2 * HAIRLINE),
+        )
+        .expect("both halves are as tall as a text button");
         assert!(both.contains("padding-top: 0;") && both.contains("padding-bottom: 0;"));
-        assert!(rule_with(&sheet, "splitbutton > menubutton > button", "padding-top: 0;").is_some());
+        assert!(rule_with(
+            &sheet,
+            "splitbutton > menubutton > button",
+            "padding-top: 0;"
+        )
+        .is_some());
         assert!(rule_with(
             &sheet,
             "splitbutton.text-button > button",
@@ -2176,9 +2800,19 @@ fn split_buttons_and_button_content_follow_libcosmic_buttons() {
         )
         .expect("an icon split button is an icon button");
         assert!(icon.contains("min-width: 16px;"), "not libadwaita's 24");
-        assert!(rule_with(&sheet, "buttoncontent > box", &format!("border-spacing: {}px;", spacing.xxxs)).is_some());
+        assert!(rule_with(
+            &sheet,
+            "buttoncontent > box",
+            &format!("border-spacing: {}px;", spacing.xxxs)
+        )
+        .is_some());
         assert!(rule_with(&sheet, "buttoncontent > box > label", "padding: 0;").is_some());
-        assert!(rule_with(&sheet, "splitbutton.image-text-button > button > box", &format!("border-spacing: {}px;", spacing.xxxs)).is_some());
+        assert!(rule_with(
+            &sheet,
+            "splitbutton.image-text-button > button > box",
+            &format!("border-spacing: {}px;", spacing.xxxs)
+        )
+        .is_some());
     }
 }
 
@@ -2187,10 +2821,25 @@ fn dropdowns_keep_libcosmics_gap_between_text_and_arrow() {
     let theme = decorations();
     let g4 = gtk4(None, Some(&theme), false);
     assert!(rule_with(&g4, "dropdown > button > box", "border-spacing: 4px;").is_some());
-    assert!(rule_with(&g4, "combobox > box > button.combo > box", "border-spacing: 4px;").is_some());
+    assert!(rule_with(
+        &g4,
+        "combobox > box > button.combo > box",
+        "border-spacing: 4px;"
+    )
+    .is_some());
     let g3 = gtk3(None, Some(&theme));
-    assert!(rule_with(&g3, "combobox button.combo arrow:dir(ltr)", "margin-left: 4px;").is_some());
-    assert!(rule_with(&g3, "combobox button.combo arrow:dir(rtl)", "margin-right: 4px;").is_some());
+    assert!(rule_with(
+        &g3,
+        "combobox button.combo arrow:dir(ltr)",
+        "margin-left: 4px;"
+    )
+    .is_some());
+    assert!(rule_with(
+        &g3,
+        "combobox button.combo arrow:dir(rtl)",
+        "margin-right: 4px;"
+    )
+    .is_some());
 }
 
 #[test]
@@ -2198,7 +2847,12 @@ fn gtk3_visited_links_keep_accent_text() {
     let theme = decorations();
     let sheet = gtk3(None, Some(&theme));
     assert!(
-        rule_with(&sheet, "*:visited", &format!("color: {};", theme.active_icon)).is_some(),
+        rule_with(
+            &sheet,
+            "*:visited",
+            &format!("color: {};", theme.active_icon)
+        )
+        .is_some(),
         "libcosmic links have no visited state"
     );
 }
@@ -2209,7 +2863,10 @@ fn slider_handles_sit_on_a_4px_rail_and_marks_are_background_on() {
     let g4 = gtk4(None, Some(&theme), false);
     let handle = rule_with(&g4, "scale:not(.color) > trough > slider", "margin: -11px;")
         .expect("-(26 - 4) / 2 keeps the rail at 4px");
-    assert!(handle.contains("transform: none;"), "libcosmic has no pointer handle");
+    assert!(
+        handle.contains("transform: none;"),
+        "libcosmic has no pointer handle"
+    );
     assert!(rule_with(&g4, "scale > marks", &format!("color: {};", theme.bg_on)).is_some());
     let g3 = gtk3(None, Some(&theme));
     assert!(rule_with(&g3, "scale:not(.color) slider", "margin: -11px;").is_some());
@@ -2234,32 +2891,69 @@ fn checked_menu_items_show_libcosmics_object_select_mark() {
     }
     let size = rule_with(&g4, "popover.menu check", "-gtk-icon-size: 16px;").expect("16px mark");
     assert!(size.contains("padding: 0;"));
-    assert!(rule_with(&g4, "popover.menu check.left", &format!("margin-right: {}px;", theme.spacing.xxs)).is_some());
+    assert!(rule_with(
+        &g4,
+        "popover.menu check.left",
+        &format!("margin-right: {}px;", theme.spacing.xxs)
+    )
+    .is_some());
     let g3 = gtk3(None, Some(&theme));
-    for sel in ["menu menuitem check:checked", "menu menuitem radio:checked", "popover modelbutton radio:checked"] {
+    for sel in [
+        "menu menuitem check:checked",
+        "menu menuitem radio:checked",
+        "popover modelbutton radio:checked",
+    ] {
         assert!(rule_with(&g3, sel, icon).is_some(), "{sel}");
     }
-    assert!(rule_with(&g3, "menuitem check:dir(ltr)", &format!("margin-right: {}px;", theme.spacing.xxs)).is_some());
-    assert!(rule_with(&g3, "popover modelbutton check:dir(ltr)", "margin-right").is_none(), "the mark sits after the text");
+    assert!(rule_with(
+        &g3,
+        "menuitem check:dir(ltr)",
+        &format!("margin-right: {}px;", theme.spacing.xxs)
+    )
+    .is_some());
+    assert!(
+        rule_with(&g3, "popover modelbutton check:dir(ltr)", "margin-right").is_none(),
+        "the mark sits after the text"
+    );
 }
 
 #[test]
 fn menu_folders_end_with_libcosmics_pan_end_arrow() {
     let theme = decorations();
     let g4 = gtk4(None, Some(&theme), false);
-    assert!(rule_with(&g4, "popover.menu modelbutton arrow", "opacity: 1;").is_some(), "not libadwaita's 30%");
-    let arrow = rule_with(&g4, "popover.menu modelbutton arrow.right", "-gtk-icon-source: -gtk-icontheme(\"pan-end-symbolic\");")
-        .expect("libcosmic folder arrow");
+    assert!(
+        rule_with(&g4, "popover.menu modelbutton arrow", "opacity: 1;").is_some(),
+        "not libadwaita's 30%"
+    );
+    let arrow = rule_with(
+        &g4,
+        "popover.menu modelbutton arrow.right",
+        "-gtk-icon-source: -gtk-icontheme(\"pan-end-symbolic\");",
+    )
+    .expect("libcosmic folder arrow");
     assert!(arrow.contains("margin-right: 0;"));
-    assert!(rule_with(&g4, "popover.menu check.right", &format!("margin-left: {}px;", theme.spacing.xxs)).is_some());
+    assert!(rule_with(
+        &g4,
+        "popover.menu check.right",
+        &format!("margin-left: {}px;", theme.spacing.xxs)
+    )
+    .is_some());
 }
 
 #[test]
 fn placeholders_are_libcosmics_opaque_blend_in_both_toolkits() {
     let theme = decorations();
-    let expected = theme.bg_on.with_alpha(0.70).over(theme.small_widget.with_alpha(1.0));
+    let expected = theme
+        .bg_on
+        .with_alpha(0.70)
+        .over(theme.small_widget.with_alpha(1.0));
     let g4 = gtk4(None, Some(&theme), false);
-    let rule = rule_with(&g4, "entry > text > placeholder", &format!("color: {expected};")).expect("opaque blend");
+    let rule = rule_with(
+        &g4,
+        "entry > text > placeholder",
+        &format!("color: {expected};"),
+    )
+    .expect("opaque blend");
     assert!(rule.contains("opacity: 1;"));
     let g3 = gtk3(None, Some(&theme));
     assert!(g3.contains(&format!("@define-color placeholder_text_color {expected};")));
@@ -2291,8 +2985,12 @@ fn tab_close_buttons_are_libcosmics_bare_icon_8px_from_the_edge() {
                 "tabbar tab button.image-button.tab-close-button:hover",
                 "tabbar tab button.image-button.tab-close-button:active",
             ] {
-                let rule = rule_with(&sheet, selector, "background-color: transparent;").expect(selector);
-                assert!(rule.contains("color: inherit;"), "{selector} takes the tab's text colour");
+                let rule =
+                    rule_with(&sheet, selector, "background-color: transparent;").expect(selector);
+                assert!(
+                    rule.contains("color: inherit;"),
+                    "{selector} takes the tab's text colour"
+                );
             }
         }
     }
@@ -2302,16 +3000,29 @@ fn tab_close_buttons_are_libcosmics_bare_icon_8px_from_the_edge() {
 fn spin_row_buttons_are_libcosmic_icon_buttons() {
     let theme = decorations();
     let sheet = gtk4(None, Some(&theme), false);
-    let rule = rule_with(&sheet, "row.spin spinbutton > button.up", &format!("padding: {}px;", theme.spacing.xxs))
-        .expect("16px icon + space_xxs = 32");
-    assert!(rule.contains("margin: 0;"), "libadwaita's 10px margin makes the row 56px");
+    let rule = rule_with(
+        &sheet,
+        "row.spin spinbutton > button.up",
+        &format!("padding: {}px;", theme.spacing.xxs),
+    )
+    .expect("16px icon + space_xxs = 32");
+    assert!(
+        rule.contains("margin: 0;"),
+        "libadwaita's 10px margin makes the row 56px"
+    );
 }
 
 #[test]
 fn expander_rows_are_list_column_items_too() {
     let sheet = gtk4(None, Some(&decorations()), false);
-    for selector in ["row.expander list > row.header", "row.expander list.nested > row"] {
-        assert!(rule_with(&sheet, selector, "padding: 0;").is_some(), "{selector}");
+    for selector in [
+        "row.expander list > row.header",
+        "row.expander list.nested > row",
+    ] {
+        assert!(
+            rule_with(&sheet, selector, "padding: 0;").is_some(),
+            "{selector}"
+        );
     }
 }
 
@@ -2324,7 +3035,10 @@ fn selections_and_selected_table_rows_take_accent_on_not_the_buttons_text() {
     let state_on = format!("color: {};", theme.accent_state_on);
     let button_on = format!("color: {};", theme.accent_on);
     for (sheet, rows) in [
-        (gtk4(None, Some(&theme), false), "columnview > listview > row:selected"),
+        (
+            gtk4(None, Some(&theme), false),
+            "columnview > listview > row:selected",
+        ),
         (gtk3(None, Some(&theme)), "treeview.view:selected"),
     ] {
         let at = sheet.find("\nselection {").expect("selection rule");
@@ -2343,10 +3057,17 @@ fn pane_handles_draw_libcosmics_pane_grid_split_lines() {
         rule_with(&g4, "paned > separator", "box-shadow: none;").is_some(),
         "libadwaita's inset lines would flank ours"
     );
-    for (state, colour) in [(":hover", theme.accent_state_hover), (":active", theme.accent)] {
+    for (state, colour) in [
+        (":hover", theme.accent_state_hover),
+        (":active", theme.accent),
+    ] {
         assert!(
-            rule_with(&g4, &format!("paned > separator{state}"), &format!("background-color: {colour};"))
-                .is_some(),
+            rule_with(
+                &g4,
+                &format!("paned > separator{state}"),
+                &format!("background-color: {colour};")
+            )
+            .is_some(),
             "{state}"
         );
         assert!(
@@ -2403,14 +3124,29 @@ fn nodes_the_themes_round_on_their_own_take_cosmic_radii() {
     theme.radii.xl = 7.0;
     let g4 = gtk4(None, Some(&theme), false);
     assert!(
-        rule_with(&g4, "tabbar tabbox > tabboxchild", "border-radius: 3px 3px 0px 0px;").is_some(),
+        rule_with(
+            &g4,
+            "tabbar tabbox > tabboxchild",
+            "border-radius: 3px 3px 0px 0px;"
+        )
+        .is_some(),
         "libadwaita clips every tab to a 9px tabboxchild"
     );
     let g3 = gtk3(None, Some(&theme));
     for sheet in [&g4, &g3] {
-        assert!(rule_with(sheet, "notebook > header > tabs > arrow", "border-radius: 7px;").is_some());
+        assert!(rule_with(
+            sheet,
+            "notebook > header > tabs > arrow",
+            "border-radius: 7px;"
+        )
+        .is_some());
     }
-    assert!(rule_with(&g3, "notebook > header > tabs > arrow", "-gtk-outline-radius: 7px;").is_some());
+    assert!(rule_with(
+        &g3,
+        "notebook > header > tabs > arrow",
+        "-gtk-outline-radius: 7px;"
+    )
+    .is_some());
     assert!(rule_with(&g3, ".app-notification", "border-radius: 0px 0px 5px 5px;").is_some());
     assert!(rule_with(&g3, "levelbar block", "border-radius: 7px;").is_some());
     assert!(rule_with(&g3, "scale fill", "border-radius: 7px;").is_some());
@@ -2421,12 +3157,22 @@ fn gtk4_focus_rings_keep_the_themes_radius() {
     // A GTK 4 outline grows its radius by its offset and width: the ring is the
     // control's edge, except where an accent fill would hide it.
     let sheet = gtk4(None, Some(&decorations()), false);
-    let ring = rule_with(&sheet, "button:focus-visible", "outline-width: 1px;").expect("ring");
-    assert!(ring.contains("outline-offset: -1px;"), "{ring}");
-    for visible in ["button.suggested-action:focus-visible", "switch:focus-visible", "checkbutton:focus-visible"] {
-        assert!(rule_with(&sheet, visible, "outline-offset: 0px;").is_some(), "{visible}");
+    assert!(rule_with(&sheet, "button:focus-visible", "outline-width: 1px;").is_some());
+    assert!(rule_with(&sheet, "button:focus-visible", "outline-offset: -1px;").is_some());
+    for visible in [
+        "button.suggested-action:focus-visible",
+        "switch:focus-visible",
+        "checkbutton:focus-visible",
+    ] {
+        assert!(
+            rule_with(&sheet, visible, "outline-offset: 0px;").is_some(),
+            "{visible}"
+        );
     }
-    assert!(!sheet.contains("outline-width: 2px;"), "no field ring grows past the theme's radius");
+    assert!(
+        !sheet.contains("outline-width: 2px;"),
+        "no field ring grows past the theme's radius"
+    );
 }
 
 #[test]
@@ -2435,11 +3181,20 @@ fn dialog_sheets_draw_their_border_above_their_children() {
     // border, and libadwaita's own outline (white at 7%) lightened the rest.
     let theme = decorations();
     let sheet = gtk4(None, Some(&theme), false);
-    let rule = rule_with(&sheet, "floating-sheet > sheet", &format!("outline: 1px solid {};", theme.primary_divider))
-        .expect("the sheet's border is an outline");
+    let rule = rule_with(
+        &sheet,
+        "floating-sheet > sheet",
+        &format!("outline: 1px solid {};", theme.primary_divider),
+    )
+    .expect("the sheet's border is an outline");
     assert!(rule.contains("outline-offset: -1px;"), "{rule}");
     assert!(!rule.contains("inset"), "{rule}");
-    assert!(rule_with(&sheet, "bottom-sheet > sheet > outline", "box-shadow: none;").is_some());
+    assert!(rule_with(
+        &sheet,
+        "bottom-sheet > sheet > outline",
+        "box-shadow: none;"
+    )
+    .is_some());
 }
 
 #[test]
@@ -2447,17 +3202,35 @@ fn sidebar_panes_are_libcosmic_nav_bar_panels_inset_from_the_window_edge() {
     let theme = decorations();
     for glass in [None, Some(glass())] {
         let sheet = gtk4(glass.as_ref(), Some(&theme), false);
-        let panel = rule_with(&sheet, ".sidebar-pane > toolbarview > :not(revealer)", "margin: 0px 0px 7px 7px;")
-            .expect("the panel sits 7px inside the 1px window border");
-        assert!(panel.contains(&format!("border-radius: {}px;", theme.radii.s)), "{panel}");
-        assert!(rule_with(&sheet, "window.maximized .sidebar-pane > toolbarview > :not(revealer)", "margin: 0px 0px 8px 8px;").is_some());
-        assert!(sheet.contains("\n.sidebar-pane {\n  background-color: transparent;\n}"), "the header bar spans the window");
+        let panel = rule_with(
+            &sheet,
+            ".sidebar-pane > toolbarview > :not(revealer)",
+            "margin: 0px 0px 7px 7px;",
+        )
+        .expect("the panel sits 7px inside the 1px window border");
+        assert!(
+            panel.contains(&format!("border-radius: {}px;", theme.radii.s)),
+            "{panel}"
+        );
+        assert!(rule_with(
+            &sheet,
+            "window.maximized .sidebar-pane > toolbarview > :not(revealer)",
+            "margin: 0px 0px 8px 8px;"
+        )
+        .is_some());
+        assert!(
+            sheet.contains("\n.sidebar-pane {\n  background-color: transparent;\n}"),
+            "the header bar spans the window"
+        );
         assert!(
             sheet.contains(".sidebar-pane .sidebar-pane:not(.content-pane):not(.overlay-pane) > navigation-view > navigation-view-page > toolbarview > :not(revealer) {\n  background-color: transparent;\n  border-radius: 0px;\n  margin: 0px;"),
             "a nested pane stays flush"
         );
     }
-    assert!(gtk4(None, Some(&theme), false).contains(&format!("\n.tag {{\n  border-radius: {}px;", theme.radii.xl)));
+    assert!(gtk4(None, Some(&theme), false).contains(&format!(
+        "\n.tag {{\n  border-radius: {}px;",
+        theme.radii.xl
+    )));
 }
 
 #[test]
@@ -2479,11 +3252,20 @@ fn gtk3_classic_windows_float_their_toolbar_and_content_like_libcosmic_panels() 
         .split("\n\n")
         .find(|rule| rule.contains("window.background > box.vertical > scrolledwindow,"))
         .expect("the content is a floating panel");
-    assert!(panel.contains("window.background > box.vertical > toolbar,"), "{panel}");
-    assert!(panel.contains(&format!("border-radius: {}px;", theme.radii.s)), "{panel}");
+    assert!(
+        panel.contains("window.background > box.vertical > toolbar,"),
+        "{panel}"
+    );
+    assert!(
+        panel.contains(&format!("border-radius: {}px;", theme.radii.s)),
+        "{panel}"
+    );
     assert!(panel.contains("margin: 0px 7px 7px 7px;"), "{panel}");
     assert!(sheet.contains("window.background > box.vertical > toolbar {\n  margin-bottom: 8px;"));
-    assert!(sheet.contains("margin: 0px 8px 8px 8px;"), "8px when maximized");
+    assert!(
+        sheet.contains("margin: 0px 8px 8px 8px;"),
+        "8px when maximized"
+    );
 }
 
 #[test]
@@ -2491,12 +3273,23 @@ fn split_view_content_is_a_second_floating_box_and_sidebar_cards_stay_cards() {
     let theme = decorations();
     let sheet = gtk4(Some(&glass()), Some(&theme), false);
     assert!(sheet.contains(".content-pane > toolbarview > :not(revealer),"));
-    assert!(sheet.contains("margin: 0px 7px 7px 8px;"), "8px after the nav bar panel, 7px from the window's edges");
+    assert!(
+        sheet.contains("margin: 0px 7px 7px 8px;"),
+        "8px after the nav bar panel, 7px from the window's edges"
+    );
     assert!(sheet.contains(".content-pane .content-pane:not(.sidebar-pane):not(.overlay-pane) > toolbarview > :not(revealer)"));
-    assert!(!sheet.contains(".sidebar-pane list >"), "boxed lists in a sidebar keep their card rows");
-    assert!(sheet.contains("switch > slider {\n  min-width: 18px;\n  min-height: 20px;\n  margin: 0px 1px;"));
+    assert!(
+        !sheet.contains(".sidebar-pane list >"),
+        "boxed lists in a sidebar keep their card rows"
+    );
+    assert!(sheet.contains(
+        "switch > slider {\n  min-width: 18px;\n  min-height: 20px;\n  margin: 0px 1px;"
+    ));
     for toolbar in [sheet.as_str(), gtk3(None, Some(&theme)).as_str()] {
-        assert!(toolbar.contains("-gtk-icon-style: symbolic;"), "toolbars prefer symbolic icons");
+        assert!(
+            toolbar.contains("-gtk-icon-style: symbolic;"),
+            "toolbars prefer symbolic icons"
+        );
     }
 }
 
@@ -2504,15 +3297,25 @@ fn split_view_content_is_a_second_floating_box_and_sidebar_cards_stay_cards() {
 fn button_labels_have_libcosmics_normal_weight() {
     let theme = decorations();
     for (sheet, extra) in [
-        (gtk3(None, Some(&theme)), &["button.font > box > box > label"][..]),
+        (
+            gtk3(None, Some(&theme)),
+            &["button.font > box > box > label"][..],
+        ),
         (
             gtk4(None, Some(&theme), false),
-            &["button.font > box > box > label", "buttoncontent > box > label", "toggle-group > toggle"][..],
+            &[
+                "button.font > box > box > label",
+                "buttoncontent > box > label",
+                "toggle-group > toggle",
+            ][..],
         ),
     ] {
         assert!(rule_with(&sheet, "button", "font-weight: normal;").is_some());
         for selector in extra {
-            assert!(rule_with(&sheet, selector, "font-weight: normal;").is_some(), "{selector}");
+            assert!(
+                rule_with(&sheet, selector, "font-weight: normal;").is_some(),
+                "{selector}"
+            );
         }
     }
 }
@@ -2522,13 +3325,35 @@ fn gtk3_hand_built_popover_menus_run_edge_to_edge_and_tree_selections_stay_whole
     let theme = decorations();
     let sheet = gtk3(None, Some(&theme));
     let inset = format!("-{}px", theme.spacing.xxs);
-    let items = rule_with(&sheet, "popover.background:not(.menu) > box > modelbutton", "margin-left")
-        .expect("hand-built popover menus");
+    let items = rule_with(
+        &sheet,
+        "popover.background:not(.menu) > box > modelbutton",
+        "margin-left",
+    )
+    .expect("hand-built popover menus");
     assert!(items.contains(&format!("margin-left: {inset};")), "{items}");
-    assert!(items.contains(&format!("margin-right: {inset};")), "{items}");
-    assert!(rule_with(&sheet, "popover.background:not(.menu) > box > modelbutton:first-child", &format!("margin-top: {inset};")).is_some());
-    assert!(rule_with(&sheet, "popover.background:not(.menu) > box > modelbutton:last-child", &format!("margin-bottom: {inset};")).is_some());
-    assert!(rule_with(&sheet, "popover.background:not(.menu) > box > separator.horizontal", "margin-left: 0;").is_some());
+    assert!(
+        items.contains(&format!("margin-right: {inset};")),
+        "{items}"
+    );
+    assert!(rule_with(
+        &sheet,
+        "popover.background:not(.menu) > box > modelbutton:first-child",
+        &format!("margin-top: {inset};")
+    )
+    .is_some());
+    assert!(rule_with(
+        &sheet,
+        "popover.background:not(.menu) > box > modelbutton:last-child",
+        &format!("margin-bottom: {inset};")
+    )
+    .is_some());
+    assert!(rule_with(
+        &sheet,
+        "popover.background:not(.menu) > box > separator.horizontal",
+        "margin-left: 0;"
+    )
+    .is_some());
     assert!(rule_with(&sheet, "treeview.view:selected", "border-radius: 0;").is_some());
 }
 
@@ -2537,14 +3362,30 @@ fn gtk3_tree_views_are_libcosmic_tables() {
     let theme = decorations();
     let sheet = gtk3(None, Some(&theme));
     let rows = rule_with(&sheet, "treeview.view", "box-shadow").expect("table rows");
-    assert!(rows.contains(&format!("padding: {}px;", theme.spacing.xxs - 2)), "{rows}");
-    assert!(rows.contains(&format!("box-shadow: inset 0 1px {};", theme.bg_divider)), "{rows}");
+    assert!(
+        rows.contains(&format!("padding: {}px;", theme.spacing.xxs - 2)),
+        "{rows}"
+    );
+    assert!(
+        rows.contains(&format!("box-shadow: inset 0 1px {};", theme.bg_divider)),
+        "{rows}"
+    );
     let header = sheet
         .split('}')
-        .find(|rule| rule.contains("treeview.view header button:disabled, treeview header button:disabled {"))
+        .find(|rule| {
+            rule.contains("treeview.view header button:disabled, treeview header button:disabled {")
+        })
         .expect("column headers");
-    assert!(!header.contains("border-bottom"), "the first row's divider is the header's: {header}");
-    assert!(rule_with(&sheet, "window#gtk-combobox-popup-window treeview.view", "box-shadow: none;").is_some());
+    assert!(
+        !header.contains("border-bottom"),
+        "the first row's divider is the header's: {header}"
+    );
+    assert!(rule_with(
+        &sheet,
+        "window#gtk-combobox-popup-window treeview.view",
+        "box-shadow: none;"
+    )
+    .is_some());
 }
 
 #[test]
@@ -2553,8 +3394,109 @@ fn gtk4_column_views_are_libcosmic_tables() {
     let sheet = gtk4(None, Some(&theme), false);
     let divider = format!("border-top: 1px solid {};", theme.bg_divider);
     assert!(rule_with(&sheet, "columnview > listview > row", &divider).is_some());
-    assert!(rule_with(&sheet, "columnview > listview:not(.horizontal).separators > row:not(.separator)", &divider).is_some());
-    let header = rule_with(&sheet, "columnview > header > button", "border: none;").expect("column headers");
-    assert!(!header.contains("border-bottom"), "the first row's divider is the header's: {header}");
-    assert!(rule_with(&sheet, "treeview.view > header > button", &format!("border-bottom: 1px solid {};", theme.bg_divider)).is_some());
+    assert!(rule_with(
+        &sheet,
+        "columnview > listview:not(.horizontal).separators > row:not(.separator)",
+        &divider
+    )
+    .is_some());
+    let header =
+        rule_with(&sheet, "columnview > header > button", "border: none;").expect("column headers");
+    assert!(
+        !header.contains("border-bottom"),
+        "the first row's divider is the header's: {header}"
+    );
+    assert!(rule_with(
+        &sheet,
+        "treeview.view > header > button",
+        &format!("border-bottom: 1px solid {};", theme.bg_divider)
+    )
+    .is_some());
+}
+
+#[test]
+fn gtk3_title_bars_sit_on_the_window_colour_without_glass() {
+    // GTK 3 paints a window's background only below its title bar, and the
+    // header bars are see-through: without glass the title bar paints itself.
+    let bar = "window.csd:not(.popup) > .titlebar";
+    let paint = "background-color: @headerbar_bg_color;";
+    assert!(rule_with(&gtk3(None, Some(&decorations())), bar, paint).is_some());
+    assert!(rule_with(&gtk3(None, None), bar, paint).is_some());
+    assert!(rule_with(&gtk3(Some(&glass()), Some(&decorations())), bar, paint).is_none());
+}
+
+#[test]
+fn inline_toolbar_and_its_spacers_stay_transparent_after_separator_rules() {
+    let theme = decorations();
+    for sheet in [gtk3(None, Some(&theme)), gtk4(None, Some(&theme), false)] {
+        let bar = rule_with(&sheet, ".inline-toolbar", "background-color: transparent;")
+            .expect("inline-toolbar stays transparent under glass");
+        assert!(bar.contains("background-image: none;"), "{bar}");
+        let sep_pos = sheet
+            .find("separator:not(.spacer)")
+            .expect("general separator rule");
+        let inline_sep_pos = sheet
+            .rfind(".inline-toolbar separator:not(.spacer)")
+            .expect("inline-toolbar separator override");
+        assert!(
+            inline_sep_pos > sep_pos,
+            "inline-toolbar separator rule must come after separator:not(.spacer)"
+        );
+        let inline_sep = rule_with(
+            &sheet,
+            ".inline-toolbar separator:not(.spacer)",
+            "transparent",
+        )
+        .expect("inline-toolbar separator stays transparent");
+        assert!(inline_sep.contains("border: none;"), "{inline_sep}");
+    }
+}
+
+#[test]
+fn gtk3_headerbar_menu_buttons_without_image_button_class_take_accent_and_clear_fill() {
+    let theme = decorations();
+    let sheet = gtk3(None, Some(&theme));
+    let accent = theme.active_icon.to_string();
+    let popup = "headerbar button.toggle.popup:not(.text-button):not(.image-text-button):not(.titlebutton):not(.minimize):not(.maximize):not(.close):not(.suggested-action):not(.destructive-action):not(.opaque):not(.raised)";
+    rule_with(&sheet, popup, &accent).expect("headerbar popup menu button takes active_icon");
+    let popup_fill = rule_with(&sheet, popup, "background-color: transparent;")
+        .expect("headerbar popup menu button has clear background");
+    assert!(popup_fill.contains("box-shadow: none;"), "{popup_fill}");
+    assert!(
+        rule_with(
+            &sheet,
+            "headerbar button.toggle.popup:not(.text-button):not(.image-text-button)",
+            "min-width: 16px;"
+        )
+        .is_some(),
+        "headerbar popup menu button takes icon-button sizing"
+    );
+}
+
+#[test]
+fn gnome_disks_sidebar_and_volume_toolbar_follow_libcosmic() {
+    let theme = decorations();
+    let sheet = gtk3(None, Some(&theme));
+    assert!(
+        rule_with(&sheet, "#device-tree-treeview.view", "box-shadow: none;").is_some(),
+        "GNOME Disks sidebar drops table row dividers"
+    );
+    let selected = rule_with(
+        &sheet,
+        "#device-tree-treeview.view:selected",
+        &theme.active_icon.to_string(),
+    )
+    .expect("GNOME Disks sidebar selection uses active_icon");
+    assert!(
+        selected.contains(&theme.neutral_5.with_alpha(0.20).to_string()),
+        "GNOME Disks sidebar selection uses nav_active: {selected}"
+    );
+    assert!(
+        rule_with(&sheet, "#devtab-grid-toolbar", "margin-top:").is_some(),
+        "GNOME Disks volume toolbar keeps a gap beneath the partition grid"
+    );
+    assert!(
+        rule_with(&sheet, "#devtab-grid-toolbar button", "border-radius:").is_some(),
+        "GNOME Disks volume toolbar buttons restore COSMIC radii"
+    );
 }

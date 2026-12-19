@@ -1,21 +1,5 @@
-/* Theme colours handed to the toolkit: libadwaita variables, selection and
- * links. */
-
-:root {
-  --accent-color: ${active_icon};
-  --accent-bg-color: ${accent};
-  --accent-fg-color: ${accent_on};
-  --destructive-color: ${destructive};
-  --destructive-bg-color: ${destructive};
-  --destructive-fg-color: ${destructive_on};
-  --headerbar-border-color: transparent;
-  --sidebar-border-color: ${hc_sidebar_border};
-  --secondary-sidebar-border-color: ${hc_sidebar_border};
-  --border-color: ${bg_component_divider};
-  --shade-color: ${shade};
-  --active-toggle-bg-color: ${segment_active};
-  --active-toggle-fg-color: ${active_icon};
-}
+/* Theme colours handed to the toolkit: selection and links. The libadwaita
+ * variables are in variables.css. */
 
 selection {
   background-color: ${accent};

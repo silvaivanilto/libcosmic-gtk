@@ -1,0 +1,8 @@
+/* The libadwaita colours of variables.css by their @define-color names, for
+ * GTK older than 4.16, whose libadwaita (1.5 and older) reads them so. The
+ * same values: no line on the header bar's sides (§20) and a sidebar border
+ * only in high contrast (libcosmic `Container::ContextDrawer`). */
+
+@define-color headerbar_border_color transparent;
+@define-color sidebar_border_color ${hc_sidebar_border};
+@define-color secondary_sidebar_border_color ${hc_sidebar_border};

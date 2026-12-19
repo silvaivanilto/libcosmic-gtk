@@ -454,6 +454,9 @@ button:focus-visible, switch:focus-visible, checkbutton:focus-visible {
   outline-style: solid;
   outline-width: 1px;
   outline-color: ${accent};
+}
+
+button:focus-visible {
   outline-offset: -1px;
 }
 

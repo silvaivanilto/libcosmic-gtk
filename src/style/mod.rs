@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// Copyright (C) 2026 Marcelo
+// Copyright (C) 2026 Marcelo Gomes
+// Copyright (C) 2026 Ivanilton Santos
 
 //! The stylesheets handed to GTK. The rules live in `css/`, one file per
 //! component and one per application that needs its own (LibreOffice, GNOME
@@ -28,6 +29,7 @@ use values::{keys, Values};
 
 pub const SIDEBAR_TITLEBAR_CLASS: &CStr = c"cosmic-sidebar-titlebar";
 pub const GTK3_FALLBACK_PALETTE: &str = include_str!("../../css/gtk3/fallback-palette.css");
+pub const GTK4_FALLBACK_PALETTE: &str = include_str!("../../css/gtk4/fallback-palette.css");
 
 /// One stylesheet file: its path under `css/` and its text.
 struct Sheet {
@@ -50,6 +52,10 @@ const LIBREOFFICE_TOOLBAR: Sheet = sheet!("gtk3/libreoffice-toolbar.css");
 /// GTK 4: what frosted glass adds, the component files in cascade order, and
 /// the header bar, which is drawn with or without a COSMIC theme.
 const GTK4_GLASS: Sheet = sheet!("gtk4/glass.css");
+/// The libadwaita variables: GTK 4.16 and newer only.
+const GTK4_VARIABLES: Sheet = sheet!("gtk4/variables.css");
+/// The same colours by their `@define-color` names, for GTK older than 4.16.
+const GTK4_NAMED_COLORS: Sheet = sheet!("gtk4/named-colors.css");
 const GTK4_GLASS_MAXIMIZED: Sheet = sheet!("gtk4/glass-maximized.css");
 const GTK4_COMPONENTS: &[Sheet] = &[
     sheet!("common/lines.css"),
@@ -87,6 +93,8 @@ const GTK4_HEADERBAR_SIZE: Sheet = sheet!("gtk4/headerbar-size.css");
 /// over our sizes, so it comes right after `sizes.css`.
 const GTK3_GLASS: Sheet = sheet!("gtk3/glass.css");
 const GTK3_GLASS_MAXIMIZED: Sheet = sheet!("gtk3/glass-maximized.css");
+/// Without glass: the frame under GTK 3's see-through title bar.
+const GTK3_SOLID: Sheet = sheet!("gtk3/solid.css");
 const GTK3_COMPONENTS: &[Sheet] = &[
     sheet!("common/lines.css"),
     sheet!("gtk3/colors.css"),
@@ -126,6 +134,8 @@ struct Toolkit {
     gtk4: bool,
     glass: &'static Sheet,
     glass_maximized: &'static Sheet,
+    /// Loaded when there is no glass.
+    solid: Option<&'static Sheet>,
     components: &'static [Sheet],
     headerbar: &'static Sheet,
     headerbar_size: &'static Sheet,
@@ -135,6 +145,7 @@ const GTK4: Toolkit = Toolkit {
     gtk4: true,
     glass: &GTK4_GLASS,
     glass_maximized: &GTK4_GLASS_MAXIMIZED,
+    solid: None,
     components: GTK4_COMPONENTS,
     headerbar: &GTK4_HEADERBAR,
     headerbar_size: &GTK4_HEADERBAR_SIZE,
@@ -144,6 +155,7 @@ const GTK3: Toolkit = Toolkit {
     gtk4: false,
     glass: &GTK3_GLASS,
     glass_maximized: &GTK3_GLASS_MAXIMIZED,
+    solid: Some(&GTK3_SOLID),
     components: GTK3_COMPONENTS,
     headerbar: &GTK3_HEADERBAR,
     headerbar_size: &GTK3_HEADERBAR_SIZE,
@@ -169,24 +181,33 @@ pub fn libreoffice_toolbar(theme: &Decorations) -> String {
     sheet
 }
 
+/// GTK 4.16 and newer; `gtk_owns_blur` from GTK 4.23.3 on, when GTK keeps the
+/// blur protocol.
 pub fn gtk4(
     glass: Option<&Glass>,
     decorations: Option<&Decorations>,
     gtk_owns_blur: bool,
 ) -> String {
-    stylesheet(&GTK4, glass, decorations, gtk_owns_blur)
+    stylesheet(&GTK4, glass, decorations, gtk_owns_blur, true)
+}
+
+/// GTK 4 older than 4.16: without the `:root` variables it cannot parse.
+pub fn gtk4_before_4_16(glass: Option<&Glass>, decorations: Option<&Decorations>) -> String {
+    stylesheet(&GTK4, glass, decorations, false, false)
 }
 
 pub fn gtk3(glass: Option<&Glass>, decorations: Option<&Decorations>) -> String {
-    stylesheet(&GTK3, glass, decorations, false)
+    stylesheet(&GTK3, glass, decorations, false, false)
 }
 
-/// The files that apply, in cascade order: glass first, then, with a COSMIC
-/// theme, every component, then the header bar.
+/// The files that apply, in cascade order: glass first (or, in GTK 3, the
+/// solid frame without it), then, with a COSMIC theme, every component, then
+/// the header bar.
 fn sheets(
     toolkit: &Toolkit,
     glass: Option<&Glass>,
     decorations: Option<&Decorations>,
+    css_variables: bool,
 ) -> Vec<&'static Sheet> {
     let mut sheets = Vec::new();
     if let Some(glass) = glass {
@@ -194,8 +215,17 @@ fn sheets(
         if glass.opaque_when_maximized {
             sheets.push(toolkit.glass_maximized);
         }
+    } else {
+        sheets.extend(toolkit.solid);
     }
     if decorations.is_some() {
+        if toolkit.gtk4 {
+            sheets.push(if css_variables {
+                &GTK4_VARIABLES
+            } else {
+                &GTK4_NAMED_COLORS
+            });
+        }
         sheets.extend(toolkit.components);
     }
     sheets.push(toolkit.headerbar);
@@ -227,10 +257,11 @@ fn stylesheet(
     glass: Option<&Glass>,
     decorations: Option<&Decorations>,
     gtk_owns_blur: bool,
+    css_variables: bool,
 ) -> String {
     let values = values_for(toolkit, glass, decorations, gtk_owns_blur);
     let mut out = String::new();
-    for sheet in sheets(toolkit, glass, decorations) {
+    for sheet in sheets(toolkit, glass, decorations, css_variables) {
         if !out.is_empty() && !out.ends_with("\n\n") {
             out.push('\n');
         }

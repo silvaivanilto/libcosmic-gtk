@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// Copyright (C) 2026 Marcelo
+// Copyright (C) 2026 Marcelo Gomes
+// Copyright (C) 2026 Ivanilton Santos
 
 //! Minimal `libwayland-client` FFI for `ext_background_effect_manager_v1` blur.
 
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::{self, NonNull};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use crate::log;
@@ -154,7 +155,7 @@ static MANAGER_LISTENER: Shared<[*const c_void; 1]> = Shared([ON_CAPABILITIES as
 
 struct Discovery {
     proxy: *mut c_void,
-    capabilities: *mut u32,
+    capabilities: *const AtomicU32,
 }
 
 extern "C" fn on_global(
@@ -194,7 +195,7 @@ extern "C" fn on_global(
         wl_proxy_add_listener(
             manager,
             MANAGER_LISTENER.0.as_ptr(),
-            (*discovery).capabilities.cast(),
+            (*discovery).capabilities.cast_mut().cast(),
         );
         (*discovery).proxy = manager;
         log!(
@@ -208,15 +209,15 @@ extern "C" fn on_global_remove(_data: *mut c_void, _registry: *mut c_void, _name
 
 extern "C" fn on_capabilities(data: *mut c_void, _manager: *mut c_void, flags: u32) {
     let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
-        if let Some(capabilities) = data.cast::<u32>().as_mut() {
-            *capabilities = flags;
+        if let Some(capabilities) = data.cast::<AtomicU32>().as_ref() {
+            capabilities.store(flags, Ordering::Relaxed);
         }
     }));
 }
 
 pub(crate) struct BlurManager {
     proxy: NonNull<c_void>,
-    capabilities: Box<u32>,
+    capabilities: Box<AtomicU32>,
     display_closed: Arc<AtomicBool>,
 }
 
@@ -239,10 +240,10 @@ impl BlurManager {
             return None;
         }
 
-        let mut capabilities = Box::new(0u32);
+        let capabilities = Box::new(AtomicU32::new(0));
         let mut discovery = Discovery {
             proxy: ptr::null_mut(),
-            capabilities: &raw mut *capabilities,
+            capabilities: &raw const *capabilities,
         };
         wl_proxy_set_queue(registry, queue);
         wl_proxy_add_listener(
@@ -263,7 +264,10 @@ impl BlurManager {
         wl_proxy_set_queue(proxy.as_ptr(), ptr::null_mut());
         wl_event_queue_destroy(queue);
 
-        log!("manager bound, caps=0x{:x}", *capabilities);
+        log!(
+            "manager bound, caps=0x{:x}",
+            capabilities.load(Ordering::Relaxed)
+        );
         Some(Self {
             proxy,
             capabilities,
@@ -276,11 +280,16 @@ impl BlurManager {
     }
 
     pub(crate) fn capabilities(&self) -> u32 {
-        *self.capabilities
+        self.capabilities.load(Ordering::Relaxed)
     }
 
     pub(crate) fn supports_blur(&self) -> bool {
         self.capabilities() & CAPABILITY_BLUR != 0
+    }
+
+    /// Bound, blurring, and on a display that is still open.
+    pub(crate) fn blurs(&self) -> bool {
+        self.supports_blur() && !self.display_closed.load(Ordering::Relaxed)
     }
 
     pub(crate) unsafe fn effect_for(&self, surface: *mut c_void) -> Option<BlurEffect> {

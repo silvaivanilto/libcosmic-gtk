@@ -14,6 +14,7 @@ TOOLKITS = {
 }
 TOKEN = re.compile(r"@([A-Za-z0-9_]+)")
 DEFINED = re.compile(r"@define-color\s+([A-Za-z0-9_]+)")
+REQUIRES = re.compile(r"/\* requires: gtk(>=|<)([0-9.]+) \*/")
 
 
 SKIP = 77
@@ -39,6 +40,37 @@ def open_toolkit(toolkit):
     if Gdk.Display.get_default() is None:
         raise RuntimeError(f"{toolkit} could not open a display")
     return Gtk, version
+
+
+def running_version(Gtk):
+    return (Gtk.get_major_version(), Gtk.get_minor_version(), Gtk.get_micro_version())
+
+
+def applies(text, running):
+    """A stylesheet whose first line names a GTK range is only checked there."""
+    match = REQUIRES.match(text)
+    if not match:
+        return True
+    bound = tuple(int(part) for part in match.group(2).split("."))
+    bound += (0,) * (3 - len(bound))
+    return running >= bound if match.group(1) == ">=" else running < bound
+
+
+THEME_WINDOW_COLOUR = "window_bg_color"
+
+
+def theme_fallback(Gtk, version):
+    """The GTK 4 fallback palette, when the theme does not name the colours.
+
+    The library asks the theme the same question before its stylesheet goes in
+    (`Toolkit::fallback_palette`); the GTK 3 one is always in the sheet."""
+    path = os.environ.get("LIBCOSMIC_GTK_FALLBACK_PALETTE")
+    if version != "4.0" or not path:
+        return ""
+    if Gtk.Window().get_style_context().lookup_color(THEME_WINDOW_COLOUR)[0]:
+        return ""
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
 
 
 def describe(section):
@@ -67,16 +99,23 @@ def load(Gtk, version, text):
 
     window = Gtk.Window()
     if version == "4.0":
-        display = window.get_display()
-        Gtk.StyleContext.add_provider_for_display(display, provider, 801)
+        target = window.get_display()
+        Gtk.StyleContext.add_provider_for_display(target, provider, 801)
     else:
-        Gtk.StyleContext.add_provider_for_screen(window.get_screen(), provider, 801)
+        target = window.get_screen()
+        Gtk.StyleContext.add_provider_for_screen(target, provider, 801)
 
-    context = Gtk.Window().get_style_context()
-    asked = set(TOKEN.findall(text)) - {"define"} - set(DEFINED.findall(text))
-    for name in sorted(asked):
-        if not context.lookup_color(name)[0]:
-            problems.append(f"undefined colour: @{name}")
+    try:
+        context = Gtk.Window().get_style_context()
+        asked = set(TOKEN.findall(text)) - {"define"} - set(DEFINED.findall(text))
+        for name in sorted(asked):
+            if not context.lookup_color(name)[0]:
+                problems.append(f"undefined colour: @{name}")
+    finally:
+        if version == "4.0":
+            Gtk.StyleContext.remove_provider_for_display(target, provider)
+        else:
+            Gtk.StyleContext.remove_provider_for_screen(target, provider)
     return problems
 
 
@@ -94,14 +133,29 @@ def main():
     except Exception as error:
         print(f"skipping {toolkit}: {error}")
         return SKIP
+    running = running_version(Gtk)
+    fallback = theme_fallback(Gtk, version)
     failures = 0
+    checked = 0
     for sheet in sheets:
         with open(os.path.join(directory, sheet), encoding="utf-8") as handle:
             text = handle.read()
+        if not applies(text, running):
+            continue
+        text = fallback + text
+        checked += 1
         for problem in load(Gtk, version, text):
             print(f"{sheet}: {problem}")
             failures += 1
-    print(f"checked {len(sheets)} stylesheets under {toolkit}, {failures} problem(s)")
+    gtk = ".".join(str(part) for part in running)
+    print(
+        f"checked {checked} of {len(sheets)} stylesheets under {toolkit} "
+        f"(GTK {gtk}{', with the fallback palette' if fallback else ''}), "
+        f"{failures} problem(s)"
+    )
+    if checked == 0:
+        print(f"no stylesheet applies to GTK {gtk}", file=sys.stderr)
+        return 2
     return 1 if failures else 0
 
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// Copyright (C) 2026 Marcelo
+// Copyright (C) 2026 Marcelo Gomes
+// Copyright (C) 2026 Ivanilton Santos
 
 //! Every value the stylesheets in `css/` ask for with `${name}`, computed from
 //! the COSMIC theme. The CSS holds the rules; this file holds only what
@@ -58,10 +59,10 @@ fn hairline_border(colour: impl std::fmt::Display) -> String {
 pub(super) mod keys {
     pub(in crate::style) const ACTIVE_ICON: &str = "active_icon";
     pub(in crate::style) const BG_DIVIDER: &str = "bg_divider";
-    pub(in crate::style) const HOVER: &str = "hover";
-    pub(in crate::style) const PRESSED: &str = "pressed";
-    pub(in crate::style) const SIDEBAR_PANEL: &str = "sidebar_panel";
-    pub(in crate::style) const SECONDARY_PANEL: &str = "secondary_panel";
+    pub(super) const HOVER: &str = "hover";
+    pub(super) const PRESSED: &str = "pressed";
+    pub(super) const SIDEBAR_PANEL: &str = "sidebar_panel";
+    pub(super) const SECONDARY_PANEL: &str = "secondary_panel";
 }
 
 /// Named values for one stylesheet, looked up by `render` in `mod.rs`.
@@ -233,7 +234,11 @@ pub(super) fn theme(values: &mut Values, theme: &Decorations, gtk4: bool) {
         (true, false) => t.neutral_3,
         (false, _) => t.neutral_6,
     };
-    let slider_fill = if t.is_high_contrast { t.active_icon } else { t.accent };
+    let slider_fill = if t.is_high_contrast {
+        t.active_icon
+    } else {
+        t.accent
+    };
     // libcosmic `progress_bar`: the trough is the divider colour, and a palette
     // step of its own in high contrast.
     let progress_trough = match (t.is_high_contrast, t.is_dark) {
@@ -247,7 +252,9 @@ pub(super) fn theme(values: &mut Values, theme: &Decorations, gtk4: bool) {
         ("switch_off_disabled", half(switch_off)),
         (
             "switch_off_hover",
-            t.neutral_10.with_alpha(HOVER_OVERLAY_ALPHA).over(switch_off),
+            t.neutral_10
+                .with_alpha(HOVER_OVERLAY_ALPHA)
+                .over(switch_off),
         ),
         (
             "switch_on_hover",
@@ -258,15 +265,27 @@ pub(super) fn theme(values: &mut Values, theme: &Decorations, gtk4: bool) {
         ("slider_fill_disabled", half(slider_fill)),
         ("progress_trough", progress_trough),
         ("slider_hover", t.neutral_10.with_alpha(HOVER_OVERLAY_ALPHA)),
-        ("slider_active", t.neutral_10.with_alpha(PRESSED_OVERLAY_ALPHA)),
+        (
+            "slider_active",
+            t.neutral_10.with_alpha(PRESSED_OVERLAY_ALPHA),
+        ),
         ("nav_active", t.neutral_5.with_alpha(PRESSED_OVERLAY_ALPHA)),
-        ("segment_active", t.neutral_5.with_alpha(HOVER_OVERLAY_ALPHA)),
-        ("segment_hover", t.neutral_5.with_alpha(PRESSED_OVERLAY_ALPHA)),
+        (
+            "segment_active",
+            t.neutral_5.with_alpha(HOVER_OVERLAY_ALPHA),
+        ),
+        (
+            "segment_hover",
+            t.neutral_5.with_alpha(PRESSED_OVERLAY_ALPHA),
+        ),
         ("segment_pressed", t.neutral_5.with_alpha(0.15)),
         ("nav_hover", t.neutral_5.with_alpha(0.30)),
         ("nav_pressed", t.neutral_5.with_alpha(0.25)),
         ("scrollbar_thumb", switch_off.with_alpha(SCROLLBAR_ALPHA)),
-        ("scrollbar_trough", t.small_widget.with_alpha(SCROLLBAR_ALPHA)),
+        (
+            "scrollbar_trough",
+            t.small_widget.with_alpha(SCROLLBAR_ALPHA),
+        ),
         ("accent_disabled", half(t.accent)),
         ("destructive_disabled", half(t.destructive)),
         ("active_icon_disabled", half(t.active_icon)),
@@ -297,7 +316,11 @@ pub(super) fn theme(values: &mut Values, theme: &Decorations, gtk4: bool) {
                 .with_alpha(DISABLED_ALPHA)
                 .over(t.bg_component_base.with_alpha(1.0)),
         ),
-        ("menu_accel", t.bg_component_on.with_alpha(t.bg_component_on.opacity() * 0.75)),
+        (
+            "menu_accel",
+            t.bg_component_on
+                .with_alpha(t.bg_component_on.opacity() * 0.75),
+        ),
         ("small_widget_hover", lift(t.small_widget)),
         ("small_widget_disabled", half(t.small_widget)),
         ("neutral_8_disabled", half(t.neutral_8)),
@@ -364,10 +387,16 @@ pub(super) fn theme(values: &mut Values, theme: &Decorations, gtk4: bool) {
     values.set("field_side", space.xxs.saturating_sub(FIELD_BORDER));
     // libcosmic `table` (`table/widget/standard.rs`): `space_xxs` around each
     // item, less what GTK 3's cell renderer already pads.
-    values.set("tree_cell_padding", space.xxs.saturating_sub(CELL_RENDERER_PAD));
+    values.set(
+        "tree_cell_padding",
+        space.xxs.saturating_sub(CELL_RENDERER_PAD),
+    );
     // A text input wraps each icon in 8px: a container (`padding(8)`) or an
     // icon button (`padding(8)`).
-    values.set("field_icon_side", space.xxs.saturating_sub(FIELD_BORDER) + 8);
+    values.set(
+        "field_icon_side",
+        space.xxs.saturating_sub(FIELD_BORDER) + 8,
+    );
     values.set("button_min_height", control.saturating_sub(2 * HAIRLINE));
     values.set("button_side", space.s.saturating_sub(HAIRLINE));
     values.set("icon_button_padding", space.xxs.saturating_sub(HAIRLINE));

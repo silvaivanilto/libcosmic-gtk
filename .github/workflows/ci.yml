@@ -10,17 +10,23 @@ env:
 
 jobs:
   check-and-test:
-    runs-on: ubuntu-latest
+    # A fixed image: ubuntu-latest moves to a new release on its own.
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
 
+      # GTK 3, GTK 4, libadwaita and PyGObject let tests/stylesheet.rs hand
+      # every generated stylesheet to the real parsers; Xvfb gives them a display.
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwayland-dev
+          sudo apt-get install -y libwayland-dev shellcheck xvfb \
+            python3-gi gir1.2-gtk-3.0 gir1.2-gtk-4.0 gir1.2-adw-1
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - name: Cache Cargo registry and build
         uses: actions/cache@v4
@@ -31,10 +37,62 @@ jobs:
             target
           key: ${{ runner.os }}-ci-${{ hashFiles('Cargo.lock') }}
 
+      - name: Formatting
+        run: cargo fmt --all -- --check
+
       - name: Strict check
         env:
-          RUSTFLAGS: "-W dead_code -W unused -W unreachable-pub -W trivial-casts"
+          RUSTFLAGS: "-D dead_code -D unused -D unreachable-pub -D trivial-casts"
         run: cargo check --all-targets --locked
 
-      - name: Run unit and integration tests
-        run: cargo test --release --locked
+      - name: Clippy
+        run: cargo clippy --release --all-targets --locked -- -D warnings
+
+      - name: Shell scripts
+        run: shellcheck -S warning tools/*.sh tests/install.sh
+
+      - name: Unit tests and the real GTK parsers
+        env:
+          LIBCOSMIC_GTK_REQUIRE_TOOLKITS: "1"
+        run: xvfb-run -a cargo test --release --locked
+
+  # GTK older than 4.16 (Ubuntu 24.04 has 4.14, like Pop!_OS 24.04) gets a
+  # stylesheet without the libadwaita `:root` variables; check it parses
+  # there, with the GTK 4 fallback palette.
+  gtk-before-4-16:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-dev xvfb \
+            python3-gi gir1.2-gtk-3.0 gir1.2-gtk-4.0 gir1.2-adw-1
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: The real GTK 3 and GTK 4.14 parsers
+        env:
+          LIBCOSMIC_GTK_REQUIRE_TOOLKITS: "1"
+        run: xvfb-run -a cargo test --release --locked --test stylesheet
+
+  # The rust-version Cargo.toml declares.
+  msrv:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-dev
+
+      - name: Install Rust 1.82
+        uses: dtolnay/rust-toolchain@1.82
+
+      - name: Build and unit tests
+        run: |
+          cargo check --all-targets --locked
+          cargo test --release --locked --lib

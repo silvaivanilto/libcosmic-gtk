@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// Copyright (C) 2026 Marcelo
+// Copyright (C) 2026 Marcelo Gomes
+// Copyright (C) 2026 Ivanilton Santos
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use cosmic_ui_gtk::cosmic::{self, Decorations, Glass, Radii};
-use cosmic_ui_gtk::style;
+use libcosmic_gtk::cosmic::{self, Decorations, Glass, Radii};
+use libcosmic_gtk::style;
 
 const SKIPPED: i32 = 77;
+
+/// Set in CI, where GTK 3, GTK 4 and libadwaita are installed: a toolkit that
+/// cannot be checked there is a failure, not a skip. The COSMIC palette only
+/// exists on a COSMIC desktop, so its absence still only skips.
+const REQUIRE_TOOLKITS: &str = "LIBCOSMIC_GTK_REQUIRE_TOOLKITS";
 
 fn themes() -> Vec<(&'static str, Option<Decorations>)> {
     let mut high_contrast = Decorations::default_dark();
@@ -54,7 +60,15 @@ fn glasses() -> Vec<(&'static str, Glass)> {
     found
 }
 
-fn sheets(toolkit: &str) -> Vec<(String, String)> {
+/// One generated stylesheet, and the GTK versions it is handed to: the first
+/// line tells `validate.py`, which skips it under any other GTK.
+struct Generated {
+    name: String,
+    requires: &'static str,
+    body: String,
+}
+
+fn sheets(toolkit: &str) -> Vec<Generated> {
     let mut built = Vec::new();
     let mut glass_settings: Vec<(String, Option<Glass>)> = vec![("no-glass".into(), None)];
     for (at, (name, glass)) in glasses().into_iter().enumerate() {
@@ -66,22 +80,45 @@ fn sheets(toolkit: &str) -> Vec<(String, String)> {
                 .as_ref()
                 .map(style::palette_overrides)
                 .unwrap_or_default();
-            let body = match toolkit {
-                "gtk3" => {
-                    let lo = theme
-                        .as_ref()
-                        .map(style::libreoffice_toolbar)
-                        .unwrap_or_default();
-                    format!("{overrides}{}{lo}", style::gtk3(glass.as_ref(), theme.as_ref()))
-                }
-                _ => {
-                    let mut both = overrides;
-                    both.push_str(&style::gtk4(glass.as_ref(), theme.as_ref(), false));
-                    both.push_str(&style::gtk4(glass.as_ref(), theme.as_ref(), true));
-                    both
-                }
-            };
-            built.push((format!("{toolkit}-{glass_name}-{theme_name}.css"), body));
+            let name = format!("{toolkit}-{glass_name}-{theme_name}");
+            if toolkit == "gtk3" {
+                let lo = theme
+                    .as_ref()
+                    .map(style::libreoffice_toolbar)
+                    .unwrap_or_default();
+                built.push(Generated {
+                    name: format!("{name}.css"),
+                    requires: "",
+                    body: format!(
+                        "{overrides}{}{lo}",
+                        style::gtk3(glass.as_ref(), theme.as_ref())
+                    ),
+                });
+                continue;
+            }
+            for (suffix, requires, sheet) in [
+                (
+                    "before-4.16",
+                    "gtk<4.16",
+                    style::gtk4_before_4_16(glass.as_ref(), theme.as_ref()),
+                ),
+                (
+                    "4.16",
+                    "gtk>=4.16",
+                    style::gtk4(glass.as_ref(), theme.as_ref(), false),
+                ),
+                (
+                    "gtk-blur",
+                    "gtk>=4.23.3",
+                    style::gtk4(glass.as_ref(), theme.as_ref(), true),
+                ),
+            ] {
+                built.push(Generated {
+                    name: format!("{name}-{suffix}.css"),
+                    requires,
+                    body: format!("{overrides}{sheet}"),
+                });
+            }
         }
     }
     built
@@ -95,6 +132,9 @@ fn config_dir_of(toolkit: &str) -> &'static str {
     }
 }
 
+/// The palette the library always falls back on when COSMIC has generated
+/// none: the GTK 3 one. GTK 4's depends on the theme it runs with, so
+/// `validate.py` asks the theme, as the library does (`FALLBACK_PALETTE`).
 fn fallback_of(toolkit: &str) -> &'static str {
     if toolkit == "gtk3" {
         style::GTK3_FALLBACK_PALETTE
@@ -103,16 +143,31 @@ fn fallback_of(toolkit: &str) -> &'static str {
     }
 }
 
+/// Where `validate.py` finds the GTK 4 fallback palette.
+const FALLBACK_PALETTE: &str = "LIBCOSMIC_GTK_FALLBACK_PALETTE";
+
 fn matrix_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("target/stylesheet-matrix")
 }
 
-fn write_group(group: &str, toolkit: &str, prelude: &str) -> PathBuf {
+/// Writes every stylesheet of `toolkit`, after COSMIC's palette when one is
+/// given and after the library's fallback palette otherwise.
+fn write_group(group: &str, toolkit: &str, palette: Option<&str>) -> PathBuf {
     let directory = matrix_root().join(group).join(toolkit);
     let _ = fs::remove_dir_all(&directory);
     fs::create_dir_all(&directory).expect("a directory for the generated stylesheets");
-    for (name, body) in sheets(toolkit) {
-        fs::write(directory.join(name), format!("{prelude}{body}")).expect("a stylesheet");
+    for sheet in sheets(toolkit) {
+        let prelude = palette.unwrap_or_else(|| fallback_of(toolkit));
+        let header = if sheet.requires.is_empty() {
+            String::new()
+        } else {
+            format!("/* requires: {} */\n", sheet.requires)
+        };
+        fs::write(
+            directory.join(sheet.name),
+            format!("{header}{prelude}{}", sheet.body),
+        )
+        .expect("a stylesheet");
     }
     directory
 }
@@ -127,6 +182,8 @@ fn validate(
     command.arg(&script).arg(toolkit).arg(directory);
     if let Some(config) = empty_config {
         command.env("XDG_CONFIG_HOME", config);
+        let fallback = Path::new(env!("CARGO_MANIFEST_DIR")).join("css/gtk4/fallback-palette.css");
+        command.env(FALLBACK_PALETTE, fallback);
     }
     let output = match command.output() {
         Ok(output) => output,
@@ -150,17 +207,19 @@ fn empty_config() -> PathBuf {
 #[test]
 fn every_stylesheet_parses_and_names_only_colours_the_toolkit_defines() {
     let empty = empty_config();
+    let required = std::env::var_os(REQUIRE_TOOLKITS).is_some();
     let mut checked = 0;
     let mut skipped = Vec::new();
+    let mut missing = Vec::new();
 
     for (toolkit, source) in [("gtk3", "gtk3"), ("gtk4", "gtk4"), ("adw", "gtk4")] {
-        let reserve = write_group("no-palette", toolkit, fallback_of(source));
+        let reserve = write_group("no-palette", toolkit, None);
         match validate(toolkit, &reserve, Some(&empty)) {
             Ok(report) => {
                 checked += 1;
                 println!("no palette, {report}");
             }
-            Err(reason) => skipped.push(format!("{toolkit} without a palette: {reason}")),
+            Err(reason) => missing.push(format!("{toolkit} without a palette: {reason}")),
         }
 
         let Some(palette) = cosmic::palette(config_dir_of(source)) else {
@@ -170,7 +229,7 @@ fn every_stylesheet_parses_and_names_only_colours_the_toolkit_defines() {
             ));
             continue;
         };
-        let followed = write_group("with-palette", toolkit, &palette);
+        let followed = write_group("with-palette", toolkit, Some(&palette));
         match validate(toolkit, &followed, None) {
             Ok(report) => {
                 checked += 1;
@@ -180,7 +239,12 @@ fn every_stylesheet_parses_and_names_only_colours_the_toolkit_defines() {
         }
     }
 
-    for reason in &skipped {
+    assert!(
+        !required || missing.is_empty(),
+        "{REQUIRE_TOOLKITS} is set, but these could not be checked:\n{}",
+        missing.join("\n")
+    );
+    for reason in missing.iter().chain(&skipped) {
         println!("skipped: {reason}");
     }
     if checked == 0 {

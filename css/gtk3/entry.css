@@ -28,6 +28,51 @@ entry.error, entry.error:focus {
   outline-style: none;
 }
 
+/* Linked fields: the theme takes the border between two fields off the
+ * second, so the line between them is the first one's border. A highlighted
+ * field after the first would show that side in the neighbour's colour, an
+ * open ring; CSS cannot reach the previous sibling, so the field covers it
+ * with a 2px shadow in its own border colour. */
+
+.linked:not(.vertical) > entry:not(:first-child):hover:dir(ltr),
+.linked:not(.vertical) > entry:not(:first-child):focus:dir(ltr),
+.linked:not(.vertical) > spinbutton:not(:first-child):hover:dir(ltr),
+.linked:not(.vertical) > spinbutton:not(:first-child):focus:dir(ltr) {
+  box-shadow: -2px 0 0 0 ${accent};
+}
+
+.linked:not(.vertical) > entry:not(:first-child):hover:dir(rtl),
+.linked:not(.vertical) > entry:not(:first-child):focus:dir(rtl),
+.linked:not(.vertical) > spinbutton:not(:first-child):hover:dir(rtl),
+.linked:not(.vertical) > spinbutton:not(:first-child):focus:dir(rtl) {
+  box-shadow: 2px 0 0 0 ${accent};
+}
+
+.linked.vertical > entry:not(:first-child):hover,
+.linked.vertical > entry:not(:first-child):focus,
+.linked.vertical > spinbutton:not(:first-child):hover,
+.linked.vertical > spinbutton:not(:first-child):focus {
+  box-shadow: 0 -2px 0 0 ${accent};
+}
+
+.linked:not(.vertical) > entry.error:not(:first-child):dir(ltr),
+.linked:not(.vertical) > entry.error:not(:first-child):hover:dir(ltr),
+.linked:not(.vertical) > entry.error:not(:first-child):focus:dir(ltr) {
+  box-shadow: -2px 0 0 0 ${destructive};
+}
+
+.linked:not(.vertical) > entry.error:not(:first-child):dir(rtl),
+.linked:not(.vertical) > entry.error:not(:first-child):hover:dir(rtl),
+.linked:not(.vertical) > entry.error:not(:first-child):focus:dir(rtl) {
+  box-shadow: 2px 0 0 0 ${destructive};
+}
+
+.linked.vertical > entry.error:not(:first-child),
+.linked.vertical > entry.error:not(:first-child):hover,
+.linked.vertical > entry.error:not(:first-child):focus {
+  box-shadow: 0 -2px 0 0 ${destructive};
+}
+
 searchbar entry, entry.search {
   border-radius: ${r_xl}px;
 }

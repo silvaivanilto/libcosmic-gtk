@@ -1,0 +1,12 @@
+/* Fallback GTK 4 palette when no COSMIC-generated `gtk.css` is present and
+ * the GTK theme does not name `window_bg_color` (the theme GTK ships, up to
+ * at least 4.16, without libadwaita): it names its colours the GTK 3 way.
+ * The library asks the theme before its own stylesheet goes in. */
+
+@define-color window_bg_color @theme_bg_color;
+@define-color view_bg_color @theme_base_color;
+@define-color headerbar_bg_color @theme_bg_color;
+@define-color headerbar_fg_color @theme_fg_color;
+@define-color card_fg_color @theme_fg_color;
+@define-color sidebar_bg_color @theme_base_color;
+@define-color secondary_sidebar_bg_color @theme_base_color;

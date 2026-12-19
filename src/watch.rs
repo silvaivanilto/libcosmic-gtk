@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// Copyright (C) 2026 Marcelo
+// Copyright (C) 2026 Marcelo Gomes
+// Copyright (C) 2026 Ivanilton Santos
 
 //! `inotify` watcher integrated into the GLib main loop with debouncing.
 
 use std::cell::RefCell;
 use std::ffi::{c_char, c_int, c_uint, c_void, CString};
+use std::os::unix::ffi::OsStrExt;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 use std::ptr;
@@ -187,7 +189,7 @@ pub(crate) unsafe fn directories(
         }
         state.paths = paths
             .iter()
-            .filter_map(|path| path.to_str().and_then(|text| CString::new(text).ok()))
+            .filter_map(|path| CString::new(path.as_os_str().as_bytes()).ok())
             .collect();
         let watched = arm(state.fd, &state.paths);
         if watched == 0 {

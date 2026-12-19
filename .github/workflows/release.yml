@@ -60,7 +60,7 @@ jobs:
             --define "_builddir $PWD" \
             --define "_rpmdir $PWD/target/rpm" \
             --define "pkg_version $VERSION" \
-            packaging/cosmic-ui-gtk.spec
+            packaging/libcosmic-gtk.spec
 
       - name: Upload .rpm artifact
         uses: actions/upload-artifact@v4

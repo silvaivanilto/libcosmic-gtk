@@ -1,6 +1,6 @@
 %global debug_package %{nil}
 
-%{!?pkg_version:%define pkg_version 0.2.0}
+%{!?pkg_version:%define pkg_version 0.3.0}
 
 Name:           libcosmic-gtk
 Version:        %{pkg_version}
@@ -46,5 +46,8 @@ done
 %{_datadir}/%{name}/examples/*.css
 
 %changelog
+* Fri Dec 25 2026 Ivanilton Santos <silvaivanilto@outlook.com> - 0.3.0-1
+- Rename package to libcosmic-gtk, add XWayland/file chooser/titlebar support, and fix GTK styling and FFI bugs
+
 * Sun Dec 13 2026 Ivanilton Santos <silvaivanilto@outlook.com> - 0.2.0-1
 - Initial libcosmic-gtk RPM package

@@ -2,7 +2,7 @@
 # workflow does; it is not a standalone AUR recipe.
 # Maintainer: Ivanilton Santos <silvaivanilto@outlook.com>
 pkgname=libcosmic-gtk
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="GIO module that makes GTK3 and GTK4 windows follow the COSMIC desktop appearance settings"
 arch=('x86_64')

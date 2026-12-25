@@ -1087,3 +1087,7 @@ Print do usuário: dois campos ligados (`.linked`), o da direita em foco, com a 
 - `css/gtk3/entry.css` e `css/gtk4/entry.css`: o campo depois do primeiro, em hover, foco ou erro, cobre esse lado com uma sombra de 2px na cor da própria borda (`accent`, ou `destructive` com erro), à esquerda, à direita em RTL ou em cima nos ligados verticais. Vale também para `spinbutton`.
 - Conferido desenhando os campos: GTK 3 horizontal, vertical e com erro; GTK 4 com libadwaita horizontal e vertical. O anel fecha nos quatro lados.
 
+### 2026-12-25: versão 0.3.0
+
+- Atualizada a versão do projeto para `0.3.0` em `Cargo.toml`, `Cargo.lock`, `packaging/PKGBUILD` e `packaging/libcosmic-gtk.spec` para a publicação da tag/release `v0.3.0` (que consolida a renomeação para `libcosmic-gtk`, o suporte a XWayland, seletor de arquivos do COSMIC, barras de título CSD no GTK 3, correções de FFI e estilização de seleções em barras laterais `GtkTreeView`).
+
